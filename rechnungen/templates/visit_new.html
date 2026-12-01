@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Neuer Besuch{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('visits') }}">‹ Besuche</a></p>
+<h1>Neuer Besuch</h1>
+<form method="post" action="{{ url_for('visit_create') }}" class="card">
+  {{ csrf_field() }}
+  {% include "_visit_fields.html" %}
+  <button type="submit" class="big">Speichern</button>
+  <button type="submit" name="again" value="1" class="secondary big">Speichern und weiteren Besuch eintragen</button>
+  <a class="btn secondary" href="{{ url_for('visits') }}">Abbrechen</a>
+  {% if not customers %}<p class="muted">Es gibt noch keinen Kunden – bitte zuerst unter <a href="{{ url_for('customer_new') }}">Kunden</a> einen anlegen.</p>{% endif %}
+</form>
+{% endblock %}

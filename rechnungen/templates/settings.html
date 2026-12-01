@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen{% endblock %}
+{% block content %}
+<h1>Einstellungen</h1>
+<form method="post" class="card">
+  {{ csrf_field() }}
+  <h2 style="margin-top:0">Briefkopf und Rechnungstext</h2>
+  <div class="row"><div class="wide"><label>Titel (fett, oben)</label><input type="text" name="business_title" value="{{ s.business_title }}"></div>
+    <div class="wide"><label>Untertitel</label><input type="text" name="business_subtitle" value="{{ s.business_subtitle }}"></div></div>
+  <div class="row"><div class="wide"><label>Absenderzeile über der Anschrift (Fensterumschlag)</label><input type="text" name="sender_line" value="{{ s.sender_line }}"></div>
+    <div class="wide"><label>Kontaktzeilen rechts (eine pro Zeile)</label><textarea name="contact_lines" rows="3">{{ s.contact_lines }}</textarea></div></div>
+  <div class="row"><div class="wide"><label>Einleitung</label><input type="text" name="intro_text" value="{{ s.intro_text }}"></div></div>
+  <div class="row"><div class="wide"><label>Dank-Satz</label><input type="text" name="thanks_text" value="{{ s.thanks_text }}"></div></div>
+  <div class="row">
+    <div class="wide"><label>Zahlungshinweis ($Tage% = Zahlungsfrist)</label><input type="text" name="payment_text" value="{{ s.payment_text }}"></div>
+    <div style="flex:0 1 120px"><label>Frist (Tage)</label><input type="text" name="payment_days" value="{{ s.payment_days }}"></div>
+  </div>
+  <div class="row"><div class="wide"><label>IBAN</label><input type="text" name="iban" value="{{ s.iban }}"></div>
+    <div class="wide"><label>Verwendungszweck-Hinweis ($Nummer% = Rechnungsnummer)</label><input type="text" name="reference_text" value="{{ s.reference_text }}"></div></div>
+  <div class="row"><div><label>Grußformel</label><input type="text" name="closing_text" value="{{ s.closing_text }}"></div>
+    <div><label>Unterschrift (Name)</label><input type="text" name="signature" value="{{ s.signature }}"></div></div>
+  <div class="row"><div class="wide"><label>Hinweis unten (Kleinunternehmer)</label><input type="text" name="note_text" value="{{ s.note_text }}"></div></div>
+
+  <h2>E-Mail</h2>
+  <div class="row"><div class="wide"><label>Betreff</label><input type="text" name="mail_subject" value="{{ s.mail_subject }}"></div>
+    <div style="flex:0 1 240px"><label>Versand-Methode</label><select name="mail_method">
+      {% for k, t in [('auto','automatisch'),('outlook','Outlook (pywin32)'),('eml','.eml-Datei im Standard-Mailprogramm')] %}<option value="{{ k }}" {{ 'selected' if s.mail_method == k }}>{{ t }}</option>{% endfor %}</select></div></div>
+  <div class="row"><div class="wide"><label>Text — verfügbar: $Anrede% $geehrte_r% $Vorname% $Nachname% $Nummer% $Betrag% $Faellig%</label><textarea name="mail_body" rows="9">{{ s.mail_body }}</textarea></div></div>
+  <button type="submit">Einstellungen speichern</button>
+</form>
+
+<div class="card">
+  <h2 style="margin-top:0">Logo</h2>
+  <p class="muted">Ein Logo (PNG, am besten mit transparentem Hintergrund) erscheint mittig über dem Briefkopf und oben links in der Menüleiste.
+    Es wird nur auf diesem Computer im Datenordner gespeichert.</p>
+  {% if has_logo %}<p><img src="{{ url_for('logo') }}?v={{ today_iso }}" alt="Logo" style="max-height:90px; max-width:260px; background:#fff; border:1px solid #d6dde3; border-radius:8px; padding:6px"></p>{% endif %}
+  <form method="post" action="{{ url_for('logo_upload') }}" enctype="multipart/form-data" class="inline" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+    {{ csrf_field() }}
+    <input type="file" name="logo" accept="image/png" required>
+    <button type="submit" class="secondary">{{ 'Logo ersetzen' if has_logo else 'Logo hochladen' }}</button>
+  </form>
+  {% if has_logo %}<form method="post" action="{{ url_for('logo_remove') }}" class="inline" style="margin-top:8px" onsubmit="return confirm('Logo entfernen?')">{{ csrf_field() }}<button class="secondary small">Logo entfernen</button></form>{% endif %}
+</div>
+
+<h2>Leistungen und Preise</h2>
+<p class="muted small">Der Standardpreis wird beim Erfassen eines Besuchs vorgeschlagen (0,00 = Preis jedes Mal selbst eintragen).</p>
+{% for v in services %}
+<form method="post" action="{{ url_for('service_save') }}" class="card" style="padding:10px 14px; margin-bottom:8px">
+  {{ csrf_field() }}<input type="hidden" name="id" value="{{ v.id }}">
+  <div class="row" style="margin:0; align-items:flex-end">
+    <div class="wide"><label>Name</label><input type="text" name="name" value="{{ v.name }}"></div>
+    <div style="flex:0 1 150px"><label>Standardpreis (€)</label><input type="text" name="price" value="{{ '%d,%02d'|format(v.price_cents // 100, v.price_cents % 100) }}"></div>
+    <div style="flex:0 0 auto"><label style="display:flex; gap:6px; align-items:center; color:inherit; font-size:1em"><input type="checkbox" name="active" value="1" {{ 'checked' if v.active }}> aktiv</label></div>
+    <div style="flex:0 0 auto"><button class="secondary small">Speichern</button></div>
+  </div>
+</form>
+{% endfor %}
+<form method="post" action="{{ url_for('service_save') }}" class="card" style="padding:10px 14px">
+  {{ csrf_field() }}
+  <div class="row" style="margin:0; align-items:flex-end">
+    <div class="wide"><label>Neue Leistung</label><input type="text" name="name" placeholder="Name"></div>
+    <div style="flex:0 1 150px"><label>Standardpreis (€)</label><input type="text" name="price" placeholder="0,00"></div>
+    <div style="flex:0 0 auto"><button class="small">Hinzufügen</button></div>
+  </div>
+</form>
+
+<h2>Datensicherung</h2>
+<div class="card">
+  <p>Alle Daten liegen in: <code>{{ data_dir }}</code>. Beim Start wird täglich automatisch eine Kopie der Datenbank im Unterordner <code>backups</code> angelegt (die letzten 30 bleiben erhalten).</p>
+  <form method="post" action="{{ url_for('make_backup') }}">{{ csrf_field() }}<button>Komplette Sicherung jetzt erstellen (Datenbank + alle Rechnungs-PDFs)</button></form>
+  <p class="muted small">Tipp: Den Ordner <code>backups</code> regelmäßig auf einen USB-Stick oder in die Cloud kopieren.</p>
+</div>
+<p class="muted small" style="margin-top:18px">Programmversion: {{ app_version }}{% if app_version != 'lokal' %} · wird beim Start von start.bat automatisch aktualisiert{% endif %}</p>
+{% endblock %}

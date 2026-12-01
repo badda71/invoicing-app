@@ -1,0 +1,11 @@
+{% for d in rows %}
+  <tr>
+    <td><a href="{{ url_for('invoice', iid=d.id) }}">{{ d.number }}</a></td>
+    <td>{{ d.invoice_date|de }}</td><td>{{ d.recipient }}</td>
+    <td class="r">{{ d.total_cents|eur }}</td>
+    <td class="r">{{ d.outstanding|eur if d.state in ('offen','ueberfaellig','zu_versenden','abgeschrieben') else '' }}</td>
+    <td>{{ 'E-Mail' if d.delivery == 'email' else 'Brief' }}</td>
+    <td><span class="chip {{ d.state_css }}">{{ d.state_label }}</span></td>
+    <td class="act"><a class="btn secondary small" href="{{ url_for('invoice', iid=d.id) }}">Öffnen</a></td>
+  </tr>
+{% endfor %}

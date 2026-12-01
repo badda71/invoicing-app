@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Neuer Kunde' if new else 'Kunde ändern' }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('customers') }}">‹ Kunden</a></p>
+<h1>{{ 'Neuer Kunde' if new else (c.first_name ~ ' ' ~ c.last_name) }}{% if not new and not c.get('active', 1) %} <span class="chip grey">deaktiviert</span>{% endif %}</h1>
+<form method="post" class="card">
+  {{ csrf_field() }}
+  {% include "_customer_fields.html" %}
+  <button type="submit">Speichern</button>
+  <a class="btn secondary" href="{{ url_for('customers') }}">Abbrechen</a>
+</form>
+
+{% if not new %}
+<div class="pagehead" style="margin-top:24px"><h2 style="margin:0">Besuche und Patienten</h2><span class="grow"></span>
+  <a class="btn secondary small" href="{{ url_for('visit_new', customer=cid) }}">+ Neuer Besuch für diesen Kunden</a></div>
+<table>
+  <tr><th>Patient</th><th class="r">Besuche</th><th>Zuletzt</th></tr>
+  {% for name, n, last in patients %}
+  <tr><td>{% if name %}{{ name }}{% else %}<span class="muted">Kunde selbst</span>{% endif %}</td><td class="r">{{ n }}</td><td>{{ last|de }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">Noch keine Besuche.</td></tr>{% endfor %}
+</table>
+
+<h2>Rechnungen</h2>
+<table>
+  <tr><th>Nr.</th><th>Datum</th><th class="r">Betrag</th><th>Status</th></tr>
+  {% for d in invoices %}
+  <tr><td><a href="{{ url_for('invoice', iid=d.id) }}">{{ d.number }}</a></td><td>{{ d.invoice_date|de }}</td>
+      <td class="r">{{ d.total_cents|eur }}</td><td><span class="chip {{ d.state_css }}">{{ d.state_label }}</span></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Noch keine Rechnungen.</td></tr>{% endfor %}
+</table>
+
+<details class="sub" style="margin-top:16px"><summary>{{ 'Deaktivieren' if c.get('active', 1) else 'Aktivieren' }}</summary>
+<form method="post" action="{{ url_for('customer_archive', cid=cid) }}">{{ csrf_field() }}
+  <input type="hidden" name="next" value="{{ url_for('customer_edit', cid=cid) }}">
+  <p class="muted small" style="margin-top:0">Deaktivierte Kunden erscheinen nicht mehr bei „Neuer Besuch“. Rechnungen und Besuche bleiben unverändert.</p>
+  <button class="secondary">{{ 'Kunde deaktivieren' if c.get('active', 1) else 'Kunde wieder aktivieren' }}</button></form>
+</details>
+<details class="sub"><summary>Löschen</summary>
+  {% if blocker %}
+  <p class="muted" style="margin:0 0 8px">{{ blocker }} Der Kunde kann nicht gelöscht werden – deaktivieren Sie ihn stattdessen.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('customer_delete', cid=cid) }}" onsubmit="return confirm('Diesen Kunden endgültig löschen?')">{{ csrf_field() }}
+    <p class="muted small" style="margin-top:0">Dieser Kunde hat weder Rechnungen noch Besuche und kann gelöscht werden.</p>
+    <button class="danger">Kunde löschen</button></form>
+  {% endif %}
+</details>
+{% endif %}
+{% endblock %}

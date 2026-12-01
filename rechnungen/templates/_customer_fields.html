@@ -1,0 +1,20 @@
+  <div class="row">
+    <div><label>Anrede</label>
+      <select name="salutation">
+        <option value="">–</option>
+        {% for s in ['Frau', 'Herr'] %}<option {{ 'selected' if c.get('salutation') == s }}>{{ s }}</option>{% endfor %}
+      </select></div>
+    <div><label>Vorname</label><input type="text" name="first_name" value="{{ c.get('first_name', '') }}"></div>
+    <div><label>Nachname *</label><input type="text" name="last_name" value="{{ c.get('last_name', '') }}" required></div>
+  </div>
+  <div class="row">
+    <div class="wide"><label>Straße und Hausnummer</label><input type="text" name="street" value="{{ c.get('street', '') }}"></div>
+    <div style="flex:0 1 110px"><label>PLZ</label><input type="text" name="zip" value="{{ c.get('zip', '') }}"></div>
+    <div><label>Stadt</label><input type="text" name="city" value="{{ c.get('city', '') }}"></div>
+  </div>
+  <div class="row">
+    <div class="wide"><label>E-Mail (leer = Rechnung kommt per Brief)</label><input type="email" name="email" value="{{ c.get('email', '') }}"></div>
+    <div><label>Telefon</label><input type="text" name="phone" value="{{ c.get('phone', '') }}"></div>
+    <div><label>Handy</label><input type="text" name="mobile" value="{{ c.get('mobile', '') }}"></div>
+  </div>
+  <div class="row"><div class="wide"><label>Notiz</label><input type="text" name="note" value="{{ c.get('note', '') }}"></div></div>

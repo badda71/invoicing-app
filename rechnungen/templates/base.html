@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Rechnungen{% endblock %} – Rechnungen</title>
+  <link rel="icon" href="{{ url_for('favicon') }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='combo.js') }}"></script>
+  <script src="{{ url_for('static', filename='more.js') }}"></script>
+</head>
+<body>
+<header>
+  <nav>
+    {% set path = request.path %}
+    <a class="brand" href="{{ url_for('index') }}" title="Zur Startseite"><img src="{{ url_for('logo') if has_logo else url_for('static', filename='logo-square.png') }}" alt="" width="54" height="54"></a>
+    <a href="{{ url_for('visits') }}" class="{{ 'active' if path.startswith('/besuche') }}">Besuche</a>
+    <a href="{{ url_for('customers') }}" class="{{ 'active' if path.startswith('/kunden') }}">Kunden</a>
+    <a href="{{ url_for('invoices') }}" class="{{ 'active' if path.startswith('/rechnungen') }}">Rechnungen</a>
+    <a href="{{ url_for('payments') }}" class="{{ 'active' if path.startswith('/zahlungen') and not path.startswith('/zahlungen/import') }}">Zahlungen</a>
+    <span class="divider"></span>
+    <a href="{{ url_for('invoice_run') }}" class="action {{ 'active' if path.startswith('/rechnungslauf') }}">Rechnungslauf{% if nav_unbilled %}<span class="badge" title="Besuche, die noch nicht abgerechnet sind">{{ nav_unbilled }}</span>{% endif %}</a>
+    <a href="{{ url_for('sending') }}" class="action {{ 'active' if path.startswith('/versand') }}">Versand{% if nav_to_send %}<span class="badge" title="Rechnungen, die noch nicht versendet sind">{{ nav_to_send }}</span>{% endif %}</a>
+    <a href="{{ url_for('bank_import') }}" class="action {{ 'active' if path.startswith('/zahlungen/import') }}">CSV-Import</a>
+    <span class="spacer"></span>
+    <a href="{{ url_for('settings') }}" class="minor {{ 'active' if path.startswith('/einstellungen') }}">Einstellungen</a>
+  </nav>
+</header>
+<main>
+  {% if setup_todo and not request.path.startswith('/einstellungen') %}
+    <div class="flash error">Die Firmendaten sind noch nicht eingetragen (fehlt: {{ setup_todo|join(', ') }}). Ohne sie werden keine Rechnungen erstellt –
+      <a href="{{ url_for('settings') }}">jetzt unter Einstellungen eintragen</a>.</div>
+  {% endif %}
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ category }}">{{ message }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

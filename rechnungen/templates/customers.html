@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Kunden{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Kunden</h1><span class="grow"></span>
+  <form method="get" class="bar"><input type="text" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px">
+    {% if show_all %}<input type="hidden" name="alle" value="1">{% endif %}<button class="secondary">Suchen</button></form>
+  <a class="btn secondary" href="{{ url_for('customers', alle=(0 if show_all else 1)) }}">{{ 'Nur aktive' if show_all else 'Auch deaktivierte' }}</a>
+  <a class="btn big" href="{{ url_for('customer_new') }}">+ Neuer Kunde</a></div>
+<p class="muted">Ein Kunde ist der <b>Rechnungsempfänger</b> – der Patient selbst oder z. B. ein Betreuer. Wer behandelt wurde, tragen Sie beim <a href="{{ url_for('visit_new') }}">Besuch</a> ein.</p>
+<table>
+  <tr><th>Kunde</th><th>Adresse</th><th>Zustellung</th><th>Patienten (aus den Besuchen)</th><th class="r">Rechnungen</th><th>Status</th><th></th></tr>
+  {% for r in rows %}
+  <tr class="{{ 'muted' if not r.c.active }}">
+    <td><b>{{ r.c.last_name }}</b>{% if r.c.first_name %}, {{ r.c.first_name }}{% endif %}</td>
+    <td>{{ r.c.street }}{% if r.c.street and (r.c.zip or r.c.city) %}, {% endif %}{{ r.c.zip }} {{ r.c.city }}</td>
+    <td>{% if r.c.email %}E-Mail{% else %}<span class="muted">Brief</span>{% endif %}</td>
+    <td>{% for name, n, last in r.patients %}{% if name %}{{ name }}{% else %}<span class="muted">selbst</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+    <td class="r">{{ r.n_inv }}</td>
+    <td>{% if r.c.active %}<span class="chip green">aktiv</span>{% else %}<span class="chip grey">deaktiviert</span>{% endif %}</td>
+    <td class="act">
+      <a class="btn secondary small" href="{{ url_for('customer_edit', cid=r.c.id) }}">Ändern</a>
+      {% if not r.blocker %}
+      <form class="inline" method="post" action="{{ url_for('customer_delete', cid=r.c.id) }}" onsubmit="return confirm('Diesen Kunden löschen?')">{{ csrf_field() }}<button class="secondary small">Löschen</button></form>
+      {% else %}
+      <form class="inline" method="post" action="{{ url_for('customer_archive', cid=r.c.id) }}">{{ csrf_field() }}<input type="hidden" name="next" value="{{ url_for('customers', alle=(1 if show_all else 0)) }}"><button class="secondary small">{{ 'Deaktivieren' if r.c.active else 'Aktivieren' }}</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">Keine Kunden. Mit „+ Neuer Kunde“ legen Sie den ersten an.</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,22 @@
+{
+  "einstellungen": {
+    "business_title": "Praxis Musterfrau",
+    "business_subtitle": "Erika Musterfrau | Musterweg 1 | 12345 Musterstadt",
+    "sender_line": "Erika Musterfrau, Musterweg 1, 12345 Musterstadt",
+    "contact_lines": "Tel: 01234 / 567890\nSteuernummer: 123/456/78901\nEmail: praxis@example.org",
+    "iban": "DE02 1203 0000 0000 2020 51",
+    "signature": "Erika Musterfrau",
+    "mail_subject": "Praxis Musterfrau: Ihre Rechnung $Nummer%",
+    "mail_body": "Sehr $geehrte_r% $Anrede% $Nachname%,\n\nim Anhang finden Sie Ihre Rechnung Nr. $Nummer% über $Betrag%. Bitte überweisen Sie den Betrag bis zum $Faellig%.\n\nMit freundlichen Grüßen,\nErika Musterfrau"
+  },
+  "leistungen": [
+    [
+      "Behandlung",
+      3000
+    ],
+    [
+      "Sonderleistung",
+      0
+    ]
+  ]
+}

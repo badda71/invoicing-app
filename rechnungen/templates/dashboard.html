@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Übersicht{% endblock %}
+{% block content %}
+<h1>Was ist zu tun?</h1>
+
+<div class="card todo"><div class="n">1</div><div class="body">
+  <h2>Besuch eintragen</h2>
+  <div class="line"><span class="muted">Nach jedem Termin: Patient, Datum und Betrag eintragen.</span>
+    <a class="btn big" href="{{ url_for('visit_new') }}">+ Neuer Besuch</a></div>
+</div></div>
+
+<div class="card todo"><div class="n">2</div><div class="body">
+  <h2>Rechnungslauf und Versand</h2>
+  {% if unbilled_visits %}
+  <div class="line"><span><b>{{ unbilled_visits }}</b> Besuch(e) warten auf eine Rechnung <span class="muted">({{ unbilled_customers }} Empfänger, {{ unbilled_cents|eur }})</span></span>
+    <a class="btn big" href="{{ url_for('invoice_run') }}">Rechnungslauf</a></div>
+  {% endif %}
+  {% if to_send %}
+  <div class="line"><span><b>{{ to_send|length }}</b> Rechnung(en) noch nicht versendet</span>
+    <a class="btn big" href="{{ url_for('sending') }}">Zum Versand</a></div>
+  {% endif %}
+  {% if not unbilled_visits and not to_send %}<div class="line muted">Nichts zu tun – alle Besuche sind abgerechnet und versendet. ✓</div>{% endif %}
+</div></div>
+
+<div class="card todo"><div class="n">3</div><div class="body">
+  <h2>Zahlungen</h2>
+  <div class="line"><span>{% if outstanding_count %}<b>{{ outstanding_cents|eur }}</b> noch offen <span class="muted">({{ outstanding_count }} Rechnung(en){% if overdue %}, davon <b style="color:var(--red)">{{ overdue|length }} überfällig</b>{% endif %})</span>
+    {% else %}Keine offenen Rechnungen. ✓{% endif %}</span>
+    <span><a class="btn big" href="{{ url_for('bank_import') }}">CSV-Import</a>
+      {% if outstanding_count %}<a class="btn secondary" href="{{ url_for('invoices', status='offen') }}">Offene Rechnungen</a>{% endif %}</span></div>
+</div></div>
+
+{% if overdue %}
+<h2>Überfällige Rechnungen</h2>
+<table>
+  <tr><th>Nr.</th><th>Empfänger</th><th>Fällig seit</th><th class="r">Offen</th></tr>
+  {% for d in overdue %}
+  <tr><td><a href="{{ url_for('invoice', iid=d.id) }}">{{ d.number }}</a></td><td>{{ d.recipient }}</td>
+      <td>{{ d.due_date|de }}</td><td class="r">{{ d.outstanding|eur }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if written_off_count %}
+<p class="muted" style="margin-top:14px">Ausgebucht (uneinbringlich): {{ written_off_count }} Rechnung(en), {{ written_off_cents|eur }} –
+  <a href="{{ url_for('invoices', status='abgeschrieben') }}">anzeigen</a></p>
+{% endif %}
+
+{% if recent_payments %}
+<h2>Letzte Zahlungen</h2>
+<table>
+  <tr><th>Datum</th><th>Rechnung</th><th>Von</th><th class="r">Betrag</th></tr>
+  {% for p in recent_payments %}
+  <tr><td>{{ p.pay_date|de }}</td><td>{{ p.number }}</td><td>{{ p.payer }}</td><td class="r">{{ p.amount_cents|eur }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

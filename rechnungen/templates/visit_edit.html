@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Besuch{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('visits') }}">‹ Besuche</a></p>
+<h1>{{ 'Besuch ansehen' if v.invoice_id else 'Besuch ändern' }}</h1>
+<form method="post" class="card">
+  {{ csrf_field() }}
+  {% if v.invoice_id %}
+  <p>Dieser Besuch steht auf der Rechnung <a href="{{ url_for('invoice', iid=v.invoice_id) }}">{{ v.inv_number }}</a> und kann nicht mehr geändert werden.
+    Wenn die Rechnung falsch ist, stornieren Sie sie – dann wird der Besuch wieder frei.</p>
+  {% endif %}
+  <fieldset style="border:0; padding:0; margin:0" {{ 'disabled' if v.invoice_id }}>
+  {% include "_visit_fields.html" %}
+  </fieldset>
+  {% if not v.invoice_id %}<button type="submit">Speichern</button> {% endif %}<a class="btn secondary" href="{{ url_for('visits') }}">{{ 'Zurück' if v.invoice_id else 'Abbrechen' }}</a>
+</form>
+{% endblock %}

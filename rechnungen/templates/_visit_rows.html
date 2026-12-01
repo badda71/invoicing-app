@@ -1,0 +1,13 @@
+{% for v in rows %}
+  <tr>
+    <td>{{ v.visit_date|de }}</td>
+    <td>{{ v.c_last }}{% if v.c_first %}, {{ v.c_first }}{% endif %}</td>
+    <td>{% if v.patient_name %}{{ v.patient_name }}{% else %}<span class="muted">Kunde selbst</span>{% endif %}</td><td>{{ v.description }}</td>
+    <td class="r">{{ v.amount_cents|eur }}</td>
+    <td>{% if v.invoice_id %}<a href="{{ url_for('invoice', iid=v.invoice_id) }}">{{ v.inv_number }}</a>{% else %}<span class="muted">noch nicht abgerechnet</span>{% endif %}</td>
+    <td class="act">{% if not v.invoice_id %}
+      <a class="btn secondary small" href="{{ url_for('visit_edit', vid=v.id) }}">Ändern</a>
+      <form class="inline" method="post" action="{{ url_for('visit_delete', vid=v.id) }}" onsubmit="return confirm('Diesen Besuch löschen?')">{{ csrf_field() }}<button class="secondary small">Löschen</button></form>
+    {% else %}<a class="btn secondary small" href="{{ url_for('visit_edit', vid=v.id) }}">Ansehen</a>{% endif %}</td>
+  </tr>
+{% endfor %}

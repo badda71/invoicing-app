@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Kontoauszug importieren{% endblock %}
+{% block content %}
+<h1>Kontoauszug importieren</h1>
+<div class="card">
+  <p>Im Online-Banking den Kontoauszug als <b>CSV-Datei</b> exportieren und hier hochladen. Das Programm sucht in den Eingängen nach Rechnungsnummern und schlägt die passende Rechnung vor. Gebucht wird erst, nachdem Sie die Vorschläge geprüft und bestätigt haben.</p>
+  <form method="post" enctype="multipart/form-data">
+    {{ csrf_field() }}
+    <div class="row"><div class="wide"><label>CSV-Datei</label><input type="file" name="csv" accept=".csv,.txt" required></div></div>
+    <button>Prüfen</button>
+  </form>
+  <p class="muted small">Bereits importierte Buchungen werden erkannt und nicht doppelt gebucht – Sie können also ruhig einen überlappenden Zeitraum hochladen.</p>
+</div>
+{% endblock %}

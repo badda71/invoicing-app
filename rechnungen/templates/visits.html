@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Besuche{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Besuche</h1><span class="grow"></span>
+  <form method="get" class="bar"><input type="text" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px">
+    {% if show_all %}<input type="hidden" name="alle" value="1">{% endif %}<button class="secondary">Suchen</button></form>
+  <a class="btn secondary" href="{{ url_for('visits', alle=(0 if show_all else 1)) }}">{{ 'Nur nicht abgerechnete' if show_all else 'Alle anzeigen' }}</a>
+  <a class="btn big" href="{{ url_for('visit_new') }}">+ Neuer Besuch</a></div>
+<p class="muted">{{ 'Alle Besuche.' if show_all else 'Besuche, die noch auf eine Rechnung warten.' }}</p>
+<table id="rows">
+  <tr><th>Datum</th><th>Kunde (Rechnung an)</th><th>Patient</th><th>Bezeichnung</th><th class="r">Betrag</th><th>Rechnung</th><th></th></tr>
+  {% include "_visit_rows.html" %}
+  {% if not rows %}<tr><td colspan="7" class="muted">Keine Besuche. Mit „+ Neuer Besuch“ tragen Sie den ersten ein.</td></tr>{% endif %}
+</table>
+<div id="more" class="more" data-table="#rows" data-next="{{ next_offset }}" data-url="{{ url_for('visits', q=q, alle=(1 if show_all else None), teil=1) }}" {{ 'hidden' if next_offset == '' }}><button type="button" class="secondary">Weitere anzeigen</button></div>
+{% endblock %}

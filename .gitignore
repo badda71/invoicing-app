@@ -1,0 +1,11 @@
+data/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.version
+.vorherige-version/
+.update-tmp/
+*.neu
+einstellungen.json
+logo.png

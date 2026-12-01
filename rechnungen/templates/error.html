@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Das hat nicht geklappt</h1>
+<div class="card">{{ message }}</div>
+<p><a class="btn secondary" href="{{ url_for('index') }}">Zur Übersicht</a></p>
+{% endblock %}

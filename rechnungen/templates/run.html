@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Rechnungslauf{% endblock %}
+{% block content %}
+<h1>Rechnungslauf</h1>
+{% if not groups %}
+  <div class="card">Alle Besuche sind abgerechnet. 🎉 Neue Besuche tragen Sie unter <a href="{{ url_for('visit_new') }}">Besuche</a> ein.</div>
+{% else %}
+<p class="muted">Für jeden Empfänger wird eine Rechnung mit allen noch nicht abgerechneten Besuchen erstellt. Entfernen Sie den Haken, wenn jemand noch warten soll.</p>
+<form method="post">
+  {{ csrf_field() }}
+  <div class="card bar">
+    <div style="max-width:200px"><label>Rechnungsdatum</label><input type="date" name="invoice_date" value="{{ default_date }}"></div>
+    <button type="submit" class="big" style="align-self:flex-end">Rechnungen erstellen</button>
+  </div>
+  {% for g in groups %}
+  <div class="card">
+    <label style="display:flex; gap:10px; align-items:center; color:inherit; font-size:1.05em; margin:0 0 8px">
+      <input type="checkbox" name="customer" value="{{ g.customer.id }}" checked>
+      <b>{{ g.customer.last_name }}, {{ g.customer.first_name }}</b>
+      <span class="muted">{{ g.customer.street }}, {{ g.customer.zip }} {{ g.customer.city }}</span>
+      <span class="chip {{ 'blue' if g.delivery == 'email' else 'grey' }}">{{ 'E-Mail' if g.delivery == 'email' else 'Brief' }}</span>
+      <span style="margin-left:auto"><b>{{ g.total|eur }}</b></span>
+    </label>
+    <table class="small">
+      {% for v in g.visits %}
+      <tr><td style="width:110px">{{ v.visit_date|de }}</td><td>{{ v.text }}</td><td class="r">{{ v.amount_cents|eur }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endfor %}
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Versand{% endblock %}
+{% block content %}
+<h1>Versand</h1>
+{% if not emails and not letters %}
+  <div class="card">Es gibt nichts zu versenden. ✓ Neue Rechnungen entstehen im <a href="{{ url_for('invoice_run') }}">Rechnungslauf</a>.</div>
+{% endif %}
+
+{% if emails %}
+<h2>Per E-Mail ({{ emails|length }})</h2>
+<p class="muted"><b>So geht es:</b> Zuerst „E-Mail öffnen“ – die Nachricht erscheint mit angehängter Rechnung. Abschicken. Danach hier „Abgeschickt ✓“ anklicken.</p>
+<table>
+  <tr><th>Nr.</th><th>Empfänger</th><th>E-Mail</th><th class="r">Betrag</th><th></th></tr>
+  {% for d in emails %}
+  <tr>
+    <td><a href="{{ url_for('invoice', iid=d.id) }}">{{ d.number }}</a></td><td>{{ d.recipient }}</td><td class="small">{{ d.recipient_email }}</td>
+    <td class="r">{{ d.total_cents|eur }}</td>
+    <td class="r">
+      <form class="inline" method="post" action="{{ url_for('invoice_mail', iid=d.id) }}">{{ csrf_field() }}<input type="hidden" name="next" value="{{ url_for('sending') }}"><button>E-Mail öffnen</button></form>
+      <form class="inline" method="post" action="{{ url_for('invoice_sent', iid=d.id) }}">{{ csrf_field() }}<input type="hidden" name="via" value="email"><input type="hidden" name="next" value="{{ url_for('sending') }}"><button class="{{ '' if d.draft_opened_at else 'secondary' }}">Abgeschickt ✓</button></form>
+      {% if d.draft_opened_at %}<div class="muted small">Entwurf geöffnet {{ d.draft_opened_at[:10]|de }}</div>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if letters %}
+<h2>Per Brief ({{ letters|length }})</h2>
+<p class="muted"><b>So geht es:</b> Zuerst „Briefe drucken“ – alle Briefe erscheinen in <b>einer</b> PDF-Datei. Ausdrucken und einwerfen. Danach hier „Briefe sind verschickt ✓“ anklicken.</p>
+<form method="post" id="letters">
+  {{ csrf_field() }}
+  <table>
+    <tr><th style="width:30px"><input type="checkbox" checked onclick="document.querySelectorAll('.lt').forEach(c => c.checked = this.checked)"></th><th>Nr.</th><th>Empfänger</th><th>Adresse</th><th class="r">Betrag</th></tr>
+    {% for d in letters %}
+    <tr>
+      <td><input class="lt" type="checkbox" name="invoice" value="{{ d.id }}" checked></td>
+      <td><a href="{{ url_for('invoice', iid=d.id) }}">{{ d.number }}</a></td><td>{{ d.recipient }}</td>
+      <td class="small">{{ d.recipient_street }}, {{ d.recipient_zip }} {{ d.recipient_city }}</td>
+      <td class="r">{{ d.total_cents|eur }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <div class="toolbar">
+    <button type="submit" formaction="{{ url_for('print_letters') }}" formtarget="_blank">Briefe drucken</button>
+    <button type="submit" formaction="{{ url_for('mark_many') }}" class="secondary">Briefe sind verschickt ✓</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

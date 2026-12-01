@@ -1,0 +1,60 @@
+{# shared by "Neuer Besuch" and "Besuch ändern": expects customers [{id,label}], names, services, selected_customer, patient, and default_date (new) or v (edit) #}
+  <div class="row">
+    <div><label for="date">Datum</label><input type="text" id="date" name="date" value="{{ v.visit_date|de if v else (default_date|de if '-' in default_date else default_date) }}" placeholder="TT.MM.JJJJ" required></div>
+    <div class="wide"><label for="customer_text">Kunde (bekommt die Rechnung)</label>
+      <input type="text" id="customer_text" data-combo="customer" list="customer-list" autocomplete="off" placeholder="Name eintippen oder wählen" required>
+      <input type="hidden" id="customer" name="customer" value="{{ v.customer_id if v else selected_customer }}">
+      <datalist id="customer-list">{% for c in customers %}<option value="{{ c.label }}" data-id="{{ c.id }}"></option>{% endfor %}</datalist></div>
+    <div class="wide"><label for="patient">Patient (leer = der Kunde selbst)</label>
+      <input type="text" id="patient" name="patient" list="patient-names" autocomplete="off" value="{{ v.patient_name if v else patient }}" placeholder="Name wählen oder neu eintippen">
+      <datalist id="patient-names"></datalist></div>
+  </div>
+  <div class="row">
+    <div><label for="service">Leistung</label>
+      <select id="service" name="service">
+        {% if v and not v.service_id %}<option value="" data-price="">– keine –</option>{% endif %}
+        {% for s in services %}<option value="{{ s.id }}" data-price="{{ '%d,%02d'|format(s.price_cents // 100, s.price_cents % 100) if s.price_cents else '' }}" {{ 'selected' if v and v.service_id == s.id }}>{{ s.name }}</option>{% endfor %}
+      </select></div>
+    <div><label for="amount">Betrag (€)</label><input type="text" id="amount" name="amount" inputmode="decimal" value="{{ '%d,%02d'|format(v.amount_cents // 100, v.amount_cents % 100) if v else '' }}" required></div>
+    <div class="wide"><label for="description">Bezeichnung auf der Rechnung (leer = Name der Leistung)</label><input type="text" id="description" name="description" value="{{ v.description if v else '' }}"></div>
+  </div>
+<script>
+  var NAMES = {{ names|tojson }};
+  (function () {
+    var cust = document.getElementById('customer'), custText = document.getElementById('customer_text'),
+        pat = document.getElementById('patient'), list = document.getElementById('patient-names');
+
+    // patient suggestions: names used for the selected customer first, then all other names
+    function fill() {
+      var id = parseInt(cust.value, 10), mine = [], others = [];
+      NAMES.forEach(function (n) { (n.customers.indexOf(id) >= 0 ? mine : others).push(n.name); });
+      list.innerHTML = '';
+      mine.concat(others).forEach(function (name) { var o = document.createElement('option'); o.value = name; list.appendChild(o); });
+    }
+    cust.addEventListener('change', fill); fill();
+
+    // a known patient was chosen and the customer is still empty -> the customer of this patient's latest visit
+    function autofill() {
+      if (custText.value.trim()) return;
+      var v = pat.value.trim().toLowerCase();
+      for (var i = 0; i < NAMES.length; i++) {
+        if (NAMES[i].name.toLowerCase() === v && NAMES[i].customers.length) { Combo.set('customer', NAMES[i].customers[0]); return; }
+      }
+    }
+    pat.addEventListener('input', autofill); pat.addEventListener('change', autofill);
+
+    // service -> price and text follow, unless they were typed over
+    var svc = document.getElementById('service'), amt = document.getElementById('amount'), desc = document.getElementById('description');
+    function cur() { var o = svc.options[svc.selectedIndex]; return o ? {price: o.dataset.price || '', name: o.value ? o.text : ''} : {price: '', name: ''}; }
+    var last = {price: '', name: ''};
+    if (desc.value || amt.value) last = cur();                                   // edit form: what the stored visit was based on
+    function follow() {
+      var now = cur();
+      if (!amt.value || amt.value === last.price) amt.value = now.price;
+      if (desc.value && desc.value === last.name) desc.value = now.name;
+      last = now;
+    }
+    svc.addEventListener('change', function () { follow(); if (!amt.value) amt.focus(); });   // no fixed price: type the amount
+    follow();
+  })();
+</script>

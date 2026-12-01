@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Neue Zahlung{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('payments') }}">‹ Zahlungen</a></p>
+<h1>Neue Zahlung</h1>
+<form method="post" class="card">
+  {{ csrf_field() }}
+  <div class="row">
+    <div class="wide"><label for="inv_text">Rechnung</label>
+      <input type="text" id="inv_text" data-combo="inv" list="inv-list" autocomplete="off" placeholder="Nummer oder Name eintippen oder wählen" required>
+      <input type="hidden" id="inv" name="invoice" value="{{ selected }}">
+      <datalist id="inv-list">{% for d in invoices %}<option value="{{ d.number }} · {{ d.recipient }} · offen {{ d.outstanding|eur }}{% if d.state == 'abgeschrieben' %} (ausgebucht){% endif %}" data-id="{{ d.id }}" data-open="{{ '%d,%02d'|format(d.outstanding // 100, d.outstanding % 100) }}"></option>{% endfor %}</datalist></div>
+    <div style="flex:0 1 170px"><label>Zahlungsdatum</label><input type="date" name="date" value="{{ f.get('date') or default_date }}"></div>
+    <div style="flex:0 1 150px"><label>Betrag (€)</label><input type="text" name="amount" id="amt" inputmode="decimal" value="{{ f.get('amount', '') }}" required></div>
+  </div>
+  <div class="row"><div class="wide"><label>Notiz (z. B. „bar bezahlt“)</label><input type="text" name="note" value="{{ f.get('note', '') }}"></div></div>
+  <button type="submit" class="big">Speichern</button>
+  <a class="btn secondary" href="{{ url_for('payments') }}">Abbrechen</a>
+  {% if not invoices %}<p class="muted">Es gibt keine offene Rechnung, auf die gebucht werden könnte.</p>{% endif %}
+</form>
+<script>
+  // the open amount of the chosen invoice is filled in, unless something else was typed
+  (function () {
+    var inv = document.getElementById('inv'), amt = document.getElementById('amt'), list = document.getElementById('inv-list'), auto = '';
+    function fill() {
+      var open = '';
+      for (var i = 0; i < list.options.length; i++) if (list.options[i].dataset.id === inv.value) open = list.options[i].dataset.open;
+      if (open && (!amt.value || amt.value === auto)) { amt.value = open; auto = open; }
+    }
+    inv.addEventListener('change', fill); fill();
+  })();
+</script>
+{% endblock %}
