@@ -1,4 +1,4 @@
-"""Self-update: fetches the newest version of the program from GitHub (public repository, no password needed).
+r"""Self-update: fetches the newest version of the program from GitHub (public repository, no password needed).
 
 Called by start.bat before the program starts:   .venv\Scripts\python update.py
 
