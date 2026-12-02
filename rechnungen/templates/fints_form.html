@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Verbindung bearbeiten' if cid else 'Verbindung hinzufügen' }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('fints_overview') }}">‹ Bankverbindung (FinTS)</a></p>
+<h1>{{ 'Verbindung bearbeiten' if cid else 'Verbindung hinzufügen' }}</h1>
+<form method="post" class="card" action="{{ url_for('fints_save', cid=cid) }}">
+  {{ csrf_field() }}
+  {% if has_list %}
+  <div class="row"><div class="wide"><label for="fsearch">Bank suchen</label>
+    <input type="search" id="fsearch" autocomplete="off" placeholder="Name der Bank, Bankleitzahl oder IBAN" data-url="{{ url_for('fints_bank_search') }}">
+    <div id="fres" class="fres" hidden></div>
+    <div id="fstat" class="muted small" role="status" aria-live="polite">Tipp: Mit Ihrer IBAN werden Bankleitzahl und Adresse in einem Schritt gefunden.</div></div></div>
+  {% endif %}
+  <div class="row">
+    <div class="wide"><label>Name dieser Verbindung</label><input type="text" name="name" id="fname" value="{{ f.get('name') or c.name }}" required maxlength="60"></div>
+    <div><label>Bankleitzahl</label><input type="text" name="bank_code" id="fblz" value="{{ f.get('bank_code') or c.bank_code }}" required inputmode="numeric" maxlength="30" placeholder="8 Ziffern oder IBAN"></div>
+    <div><label>Benutzerkennung</label><input type="text" name="user_id" value="{{ f.get('user_id') or c.user_id }}" required autocomplete="off"></div>
+  </div>
+  <div class="row"><div class="wide"><label>FinTS-Adresse der Bank (URL)</label>
+    <input type="text" name="url" id="furl" value="{{ f.get('url') or c.url }}" placeholder="{{ 'wird aus der Bankenliste ergänzt' if has_list else 'https://' }}" {{ '' if has_list else 'required' }}></div></div>
+  <p class="muted small">Benutzerkennung: der Anmeldename Ihres Online-Bankings. Je nach Bank heißt er Anmeldename, VR-NetKey, Teilnehmernummer, Direktbanking-Nummer oder ähnlich. Bankleitzahl: Stellen 5 bis 12 Ihrer IBAN.
+    Viele Banken lassen FinTS erst zu, nachdem Sie es im Online-Banking beantragt haben, und brauchen ein bis zwei Tage zur Freischaltung.</p>
+  <button class="big">Speichern</button> <a class="btn secondary" href="{{ url_for('fints_overview') }}">Abbrechen</a>
+</form>
+{% if has_list %}<script src="{{ url_for('static', filename='fints.js') }}"></script>{% endif %}
+{% endblock %}

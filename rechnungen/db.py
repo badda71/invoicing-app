@@ -104,6 +104,18 @@ CREATE TABLE IF NOT EXISTS payments (
   group_id     INTEGER                           -- one transfer that settles several invoices: all its parts share this id
 );
 
+-- Bank connections for the FinTS retrieval of bookings. Never holds a PIN or TAN: those are typed for every fetch.
+CREATE TABLE IF NOT EXISTS fints_conn (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  bank_code  TEXT NOT NULL,
+  url        TEXT NOT NULL,                      -- FinTS address of the bank
+  user_id    TEXT NOT NULL,                      -- login name of the online banking
+  remote_id  INTEGER,                            -- id of the connection at the FinTS service (created there on first use)
+  tan_mode   INTEGER, tan_medium TEXT, tan_name TEXT,
+  accounts   TEXT NOT NULL DEFAULT '[]'          -- JSON: the accounts the bank lists, the chosen ones, labels and fetch history
+);
+
 CREATE TABLE IF NOT EXISTS events (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   ts         TEXT NOT NULL,
@@ -154,7 +166,7 @@ LOCAL_SETTINGS_FILE = "einstellungen.json"
 
 
 def _local_settings(data_dir) -> dict:
-    """Optional <data>/einstellungen.json: {"einstellungen": {...}, "leistungen": [["Name", cents], ...]}.
+    """Optional <data>/einstellungen.json: {"einstellungen": {...}, "leistungen": [["Name", cents], ...], "fints": {"url": ..., "key": ...}}.
     Only used when the database is created; later changes are made under Einstellungen."""
     path = Path(data_dir) / LOCAL_SETTINGS_FILE if data_dir else None
     if not path or not path.exists():
@@ -201,6 +213,10 @@ def init_db(conn: sqlite3.Connection, data_dir=None) -> None:
     with conn:
         for k, v in start.items():                      # only keys that are still missing: an existing database keeps its values
             conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+        fints = local.get("fints") if isinstance(local.get("fints"), dict) else {}
+        for k in ("url", "key"):                        # optional: address and API key of the FinTS service
+            if str(fints.get(k) or "").strip():
+                conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (f"fints_{k}", str(fints[k]).strip()))
         if conn.execute("SELECT COUNT(*) FROM services").fetchone()[0] == 0:
             services = [(str(n), int(c)) for n, c in (local.get("leistungen") or [])] or DEFAULT_SERVICES
             conn.executemany("INSERT INTO services(name, price_cents) VALUES (?, ?)", services)

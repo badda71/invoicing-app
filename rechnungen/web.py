@@ -5,6 +5,7 @@ import io
 import re
 import secrets
 import sqlite3
+import time
 from datetime import date
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request, s
                    session, url_for)
 from markupsafe import Markup
 
-from . import backup, bank, billing, config, mailer
+from . import backup, bank, billing, config, fints, fints_web, mailer
 from . import pdf as pdfmod
 from .billing import BillingError
 from .db import connect, get_settings, init_db, set_settings, settings_problems
@@ -600,6 +601,9 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
         for r in conn.execute("SELECT id, last_name FROM customers"):
             names.setdefault(r["id"], []).append(r["last_name"])
         items = bank.suggest_matches(rows, open_inv, known, names)
+        fints.flag_possible_duplicates(items, [dict(r) for r in conn.execute(
+            """SELECT p.pay_date, p.amount_cents, p.payer || ' ' || p.reference || ' ' || p.note AS text, i.number
+               FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id WHERE p.amount_cents > 0""")])
         for n, it in enumerate(items):
             it["idx"] = n          # position in the file: the form field 'sel_<idx>' refers to it
         return items, open_inv
@@ -627,9 +631,23 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
             token = secrets.token_hex(8)
             tmp = app.config["DATA_DIR"] / "tmp"
             tmp.mkdir(exist_ok=True)
+            fints.cleanup_tmp(tmp, time.time())                  # imports that were never confirmed
             (tmp / f"bank-{token}.csv").write_bytes(raw)
             return _review(token, rows)
-        return render_template("bank_import.html")
+        return render_template("bank_import.html", fetch=fints_web.fetch_card(db(), get_settings(db()), date.fromisoformat(today())))
+
+    @app.get("/zahlungen/import/pruefen/<token>")
+    def bank_review(token):
+        """The review of a stored import (an uploaded CSV or the bookings fetched from the bank)."""
+        if not re.fullmatch(r"[0-9a-f]{16}", token):
+            abort(400)
+        tmp = app.config["DATA_DIR"] / "tmp" / f"bank-{token}.csv"
+        try:
+            rows = bank.parse_bank_csv(tmp.read_bytes())
+        except (OSError, bank.BankCsvError):
+            flash("Die Importdaten sind abgelaufen - bitte erneut abrufen oder die CSV-Datei hochladen.", "error")
+            return redirect(url_for("bank_import"))
+        return _review(token, rows)
 
     @app.post("/zahlungen/import/buchen")
     def bank_book():
@@ -663,6 +681,10 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
                 continue          # same bank row already imported
             except (BillingError, ValueError) as e:
                 flash(f"Zeile {i + 1}: {e}", "error")
+        known = {r["bank_hash"] for r in conn.execute("SELECT bank_hash FROM payments WHERE bank_hash IS NOT NULL")}
+        left = [r["date"] for i, r in enumerate(rows)        # incoming rows left on "nicht buchen": a later fetch asks for them again
+                if r["amount_cents"] > 0 and not request.form.get(f"sel_{i}") and r["hash"] not in known]
+        fints.mark_done(conn, token, min(left) if left else "")
         if booked or ignored or not split_rows:
             flash(f"{booked} Zahlung(en) gebucht, {ignored} Zeile(n) ignoriert.", "ok")
         if split_rows:                                  # the file stays until the last of these rows is distributed
@@ -670,6 +692,8 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
                                     weitere=",".join(str(x) for x in split_rows[1:]) or None))
         tmp.unlink(missing_ok=True)
         return redirect(url_for("payments"))
+
+    fints_web.register(app, db, today)
 
     # ------------------------------------------------------------------ settings & backup
     @app.route("/einstellungen", methods=["GET", "POST"])

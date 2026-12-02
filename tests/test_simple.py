@@ -1,5 +1,5 @@
 """Navigation by objects: Besuche, Kunden, Rechnungen, Zahlungen - each with overview, new, change, delete/deactivate -
-plus the actions Rechnungslauf, Versand and CSV-Import."""
+plus the actions Rechnungslauf, Versand and Bankimport."""
 import pytest
 
 from conftest import add_visits, make_customer, post, service_id
@@ -32,7 +32,7 @@ def invoice_for(app, wconn, last="Roth", first="Ilse", sent=False):
 def test_menu_follows_the_objects(client):
     page = client.get("/").get_data(as_text=True)
     nav = page[page.index("<nav>"):page.index("</nav>")]
-    labels = [">Besuche", ">Kunden", ">Rechnungen", ">Zahlungen", ">Rechnungslauf", ">Versand", ">CSV-Import", ">Einstellungen"]
+    labels = [">Besuche", ">Kunden", ">Rechnungen", ">Zahlungen", ">Rechnungslauf", ">Versand", ">Bankimport", ">Einstellungen"]
     positions = [nav.index(l) for l in labels]
     assert positions == sorted(positions)                                  # objects first, then the actions
     assert nav.index('class="divider"') > nav.index(">Zahlungen") and nav.index('class="divider"') < nav.index(">Rechnungslauf")

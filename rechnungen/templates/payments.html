@@ -5,7 +5,7 @@
   <form method="get" class="bar" data-live><input type="search" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px" autocomplete="off"></form>
   <a class="btn secondary" href="{{ url_for('payment_split') }}">Sammelzahlung verteilen</a>
   <a class="btn big" href="{{ url_for('payment_new') }}">+ Neue Zahlung</a></div>
-<p class="muted">Eingegangene Zahlungen. Viele Zahlungen auf einmal buchen Sie über den <a href="{{ url_for('bank_import') }}">CSV-Import</a> des Kontoauszugs.</p>
+<p class="muted">Eingegangene Zahlungen. Viele Zahlungen auf einmal buchen Sie über den <a href="{{ url_for('bank_import') }}">Bankimport</a> (Abruf per FinTS oder CSV-Datei des Kontoauszugs).</p>
 <table id="rows" data-live-region="table">
   <tr><th>Datum</th><th>Rechnung</th><th>Kunde</th><th class="r">Betrag</th><th>Quelle</th><th>Verwendungszweck / Notiz</th><th></th></tr>
   {% include "_payment_rows.html" %}

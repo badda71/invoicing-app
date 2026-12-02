@@ -45,7 +45,7 @@ It contains patient data - treat the folder accordingly and keep backups somewhe
 The menu follows the data: **Besuche · Kunden · Rechnungen · Zahlungen**. Every one of these four pages works the same way:
 an overview table (with a search that updates while you type; several words in any order are fine - on the invoice list the patients are searched too), a **+ Neu** button, **Ändern** per row, and **Löschen** - or **Deaktivieren** where deleting would
 destroy history (a customer with invoices or visits). Behind a thin divider are the three actions
-**Rechnungslauf**, **Versand** and **CSV-Import**, with a badge for what is waiting. *Einstellungen* is on the far right; the logo leads
+**Rechnungslauf**, **Versand** and **Bankimport**, with a badge for what is waiting. *Einstellungen* is on the far right; the logo leads
 to the start page, which shows what is left to do.
 
 | Object | New | Change | Delete / deactivate |
@@ -53,13 +53,13 @@ to the start page, which shows what is left to do.
 | **Besuche** | *+ Neuer Besuch*: date, **Kunde** (gets the invoice), **Patient**, service (price prefilled), optional text for the invoice; *Speichern und weiteren Besuch* keeps date, customer and patient | *Ändern* while not yet billed - the same form, so also service, amount and text | *Löschen* while not yet billed |
 | **Kunden** | *+ Neuer Kunde* | address, e-mail, delivery by mail or letter | *Löschen* without invoices/visits, otherwise *Deaktivieren* |
 | **Rechnungen** | created by the *Rechnungslauf*; the list opens on the tab **Offen**, the other tabs (Alle, Bezahlt, …) are one click away | only note and delivery - an issued invoice (and its PDF) never changes | *Stornieren* (the number stays used, visits become free again); *Ausbuchen* if it will never be paid |
-| **Zahlungen** | *+ Neue Zahlung* (pick the invoice; amount prefilled), or the CSV import | date, amount, note | *Löschen* |
+| **Zahlungen** | *+ Neue Zahlung* (pick the invoice; amount prefilled), or the bank import | date, amount, note | *Löschen* |
 
 The actions:
 * **Rechnungslauf** - one invoice per customer from all unbilled visits; number assigned once; PDF frozen.
 * **Versand** - e-mail: *E-Mail öffnen* → send in Outlook → *Abgeschickt ✓*. Letters: *Briefe drucken* (one combined PDF) → *Briefe sind verschickt ✓*.
   "Sent" is only set when she confirms it (the old sheet marked an invoice as done as soon as the file existed).
-* **CSV-Import** - upload the bank's CSV; invoices are matched by number/amount/name; she confirms; "paid" is set.
+* **Bankimport** - fetch the new bookings straight from the bank (FinTS, see below) or upload the bank's CSV; invoices are matched by number/amount/name; she confirms; "paid" is set.
 
 **Customer and patient:** the *customer* receives the invoice (the patient himself or e.g. a guardian). The *patient* is just a
 **name on the visit**, not a separate object. Leave the field **empty** and the customer is the patient (a customer who pays for himself).
@@ -78,10 +78,31 @@ the open amount of the chosen invoice is filled in.
 **One transfer for several invoices (Sammelzahlung):** *Zahlungen → Sammelzahlung verteilen* (or the link on *Neue Zahlung*): enter the total,
 tick the invoices - the amount is spread from the oldest invoice on and can be changed by hand. Paying less (agreed by phone; the rest
 stays open or can be waived with *Rest erlassen*) or more (tip) works too. The button only works when the amounts add up to the total.
-In the CSV import, a transfer that names several invoice numbers (or equals the sum of what one customer still owes) is preselected as
+In the bank import, a transfer that names several invoice numbers (or equals the sum of what one customer still owes) is preselected as
 *auf mehrere Rechnungen verteilen*; after booking, a second page lets you confirm the amounts per invoice. Technically each part is a
 normal payment on its invoice, tied together by `payments.group_id`; deleting one part removes the whole transfer, date and note
 are shared, the amount of a part can be changed on its own.
+
+**Fetching the payments from the bank (FinTS):** *Bankimport → Von der Bank abrufen*. The program does not talk to the bank itself; it uses
+the small separate **FinTS service** ([FinTS-service-api-wrapper](https://github.com/badda71/FinTS-service-api-wrapper), PHP + SQLite, read-only: accounts and
+bookings, never transfers). That service holds the FinTS library and the product registration number, and gives each application its own
+API key. What this program stores: the service address and API key (*Bankimport → Bankverbindung einrichten*, kept in the local database -
+or put `"fints": {"url": "https://…", "key": "fsk_…"}` into the private `einstellungen.json` before the first start), the connections
+(name, bank code, user ID), the chosen accounts and the history of the fetches. **The bank PIN is never stored, logged or shown:** it is typed
+for every test and fetch (and again with a TAN) and only handed to the service for that one request. The address must be `https://`
+(`http://` is only accepted for the same computer, because the PIN travels to the service). Redirects are never followed.
+1. *Bankverbindung einrichten*: enter service address and key; *Verbindung hinzufügen* (search the bank by name, bank code or IBAN when the
+   service has a bank list, else enter its FinTS address; user ID = login name of the online banking; many banks need FinTS to be requested first).
+2. *Testen* (PIN): logs in, lets you pick the **TAN method / device** (once; the service remembers it), asks for a TAN or the confirmation in the
+   bank's app, lists the accounts and the last 30 days. Nothing is imported. Tick the accounts to import and give them a name.
+3. *Bankimport → Neue Buchungen abrufen* (PIN, TAN or app confirmation): the bookings are turned into the same list as an uploaded CSV and go through
+   the same review (matching, Sammelzahlung, *ignorieren*). **Nothing is booked before she confirms.** The first fetch goes back 30 days; later
+   ones start 7 days before the last one that was booked (known bookings are skipped), and a row left on *nicht buchen* is asked for again;
+   *Optionen → Startdatum* overrides this. A fetch whose review was never confirmed does not count as fetched.
+4. Payments that look as if they were booked already (same amount within 3 days, same words or invoice number - e.g. entered by hand or from an
+   earlier CSV) are marked *Möglicherweise schon gebucht* and not preselected; the CSV upload shows the same hint.
+Errors of the bank and the service are explained in German (wrong PIN: the service blocks the connection after two wrong entries so the bank does
+not lock the online banking; *Sperre aufheben* lifts it). The log of the exchange (PIN and user ID masked) is available folded under each result.
 
 **Long lists:** *Besuche*, *Rechnungen* and *Zahlungen* show 50 rows and load the next ones while scrolling down (or with *Weitere anzeigen*);
 search and the filters (*Alle anzeigen*, the invoice tabs) work across the whole list.
@@ -138,9 +159,10 @@ rechnungen/db.py         schema + default settings/services        rechnungen/ba
 rechnungen/billing.py    all business rules (no Flask in here)     rechnungen/mailer.py   Outlook COM / .eml drafts
 rechnungen/pdf.py        invoice layout (reportlab)                rechnungen/import_excel.py  one-time import
 rechnungen/web.py        routes (German UI)                        rechnungen/templates/  Jinja pages
+rechnungen/fints.py      FinTS service client, history, texts      rechnungen/fints_web.py  pages of the bank retrieval
 ```
-Tests: `pip install -r requirements-dev.txt && pytest` (169 tests: numbering, state machine, atomic invoice creation,
-PDF text, mail drafts, bank CSV variants + matching, Excel import, the full web flow, CSRF/host checks).
+Tests: `pip install -r requirements-dev.txt && pytest` (211 tests: numbering, state machine, atomic invoice creation,
+PDF text, mail drafts, bank CSV variants + matching, FinTS retrieval against a stand-in service, Excel import, the full web flow, CSRF/host checks).
 
 Design notes
 * Money is stored as integer cents; dates as ISO text.
@@ -168,5 +190,5 @@ detection can be tuned).
 ## Tested vs. untested
 
 Tested here (Linux): all logic, PDFs, bank parsing/matching, the Excel import (your sample + a synthetic workbook), the
-web pages in a real browser. **Not tested here:** Windows launcher `start.bat`, Outlook via COM / `.eml` opening on Windows,
+web pages in a real browser, the FinTS client against the real service code (PHP) and a stand-in service. **Not tested here:** a real bank login over FinTS (needs her bank, the PIN and the service with a registered product number), Windows launcher `start.bat`, Outlook via COM / `.eml` opening on Windows,
 and a real bank CSV from her bank - try each once with dummy data.

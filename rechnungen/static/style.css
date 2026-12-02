@@ -87,3 +87,9 @@ input[list]::-webkit-calendar-picker-indicator { opacity:0; width:30px; cursor:p
 .split-sum { font-weight:600; margin:10px 0; } .split-sum.ok { color:#05603a; } .split-sum.bad { color:#b42318; }
 td.num-in { width:130px; } td.num-in input { text-align:right; } .hint { font-size:.85em; color:var(--muted); display:block; }
 table.pick tr.off td { color:var(--muted); } table.pick td.chk { width:34px; } table.pick td.rest label:has(input:disabled) { visibility:hidden; }
+
+/* FinTS: bank search results and choices */
+input[type=password] { padding:8px 10px; border:1px solid #b9c1cc; border-radius:7px; font:inherit; background:#fff; }
+.fres { border:1px solid var(--line); border-radius:7px; background:#fff; max-height:19rem; overflow:auto; margin-top:4px; }
+.fres button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--line); border-radius:0; background:#fff; color:var(--fg); padding:8px 12px; }
+.fres button:last-child { border-bottom:0; } .fres button:hover, .fres button:focus { background:#eef1f4; }

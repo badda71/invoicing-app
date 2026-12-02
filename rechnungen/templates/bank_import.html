@@ -1,8 +1,40 @@
 {% extends "base.html" %}
-{% block title %}Kontoauszug importieren{% endblock %}
+{% block title %}Bankimport{% endblock %}
 {% block content %}
-<h1>Kontoauszug importieren</h1>
+<h1>Bankimport</h1>
 <div class="card">
+  <h2 style="margin-top:0">Von der Bank abrufen (FinTS)</h2>
+  {% if not fetch.configured or not fetch.conns %}
+  <p>Die Zahlungseingänge lassen sich direkt von der Bank abrufen, ohne CSV-Datei. Dafür muss einmal die Verbindung zur Bank eingerichtet werden.</p>
+  <a class="btn" href="{{ url_for('fints_overview') }}">Bankverbindung einrichten</a>
+  {% elif fetch.why %}<p class="flash error">{{ fetch.why }}</p><a class="btn secondary" href="{{ url_for('fints_overview') }}">Bankverbindung (FinTS)</a>
+  {% else %}
+  {% for x in fetch.conns %}{% set c = x.c %}
+  <div style="padding:6px 0 10px;{% if not loop.first %}border-top:1px solid var(--line);margin-top:8px{% endif %}">
+    <b>{{ c.name }}</b>
+    {% if x.needs_test %}
+      <p class="muted small">Führen Sie zuerst den Test für diese Verbindung aus. Dabei wird auch das TAN-Verfahren gewählt. <a href="{{ url_for('fints_overview') }}#v{{ c.id }}">Bankverbindung (FinTS)</a></p>
+    {% elif x.known and not x.on %}
+      <p class="muted small">Es ist noch kein Konto zum Import gewählt. <a href="{{ url_for('fints_overview') }}#v{{ c.id }}">Konten wählen</a></p>
+    {% else %}
+      <p class="muted small" style="margin:2px 0 8px">{% if x.on %}{% for a in x.on %}{% if a.label != c.name or x.on|length > 1 %}{{ a.label }}{{ ' · ' if not loop.last }}{% endif %}{% endfor %}{% if x.on|length > 1 or x.on[0].label != c.name %} — {% endif %}{% if x.last %}letzter Abruf: {{ x.last[8:] }}.{{ x.last[5:7] }}.{{ x.last[:4] }}{% else %}noch nicht abgerufen{% endif %}{% else %}Zuerst werden die Konten der Bank abgefragt, dann wählen Sie, welche importiert werden.{% endif %}</p>
+      <form method="post" class="busy-form" action="{{ url_for('fints_fetch', cid=c.id) }}">
+        {{ csrf_field() }}
+        <input type="password" name="pin" required autocomplete="current-password" placeholder="Bank-PIN" style="width:10rem;display:inline-block">
+        <button class="big">{{ 'Neue Buchungen abrufen' if x.on else 'Konten abfragen' }}</button>
+        {% if x.on %}<details style="margin-top:8px"><summary class="muted small" style="cursor:pointer">Optionen</summary>
+          <label style="margin-top:6px">Startdatum (freiwillig)</label><input type="date" name="from" style="width:11rem">
+          <div class="muted small">Leer: alles seit dem letzten Abruf (mit einigen Tagen Überlappung), beim ersten Mal die letzten 30 Tage. Bekannte Buchungen werden übersprungen.</div></details>{% endif %}
+      </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <p class="muted small" style="margin-bottom:0">Ihre Bank-PIN wird nicht gespeichert. Abgerufen wird nur zum Prüfen: Gebucht wird erst, wenn Sie im nächsten Schritt bestätigen. <a href="{{ url_for('fints_overview') }}">Bankverbindung verwalten</a></p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Kontoauszug als CSV-Datei</h2>
   <p>Im Online-Banking den Kontoauszug als <b>CSV-Datei</b> exportieren und hier hochladen. Das Programm sucht in den Eingängen nach Rechnungsnummern und schlägt die passende Rechnung vor. Gebucht wird erst, nachdem Sie die Vorschläge geprüft und bestätigt haben.</p>
   <form method="post" enctype="multipart/form-data">
     {{ csrf_field() }}
@@ -11,4 +43,5 @@
   </form>
   <p class="muted small">Bereits importierte Buchungen werden erkannt und nicht doppelt gebucht – Sie können also ruhig einen überlappenden Zeitraum hochladen.</p>
 </div>
+{% include "_fints_busy.html" %}
 {% endblock %}

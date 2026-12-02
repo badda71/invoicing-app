@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Bankabruf{% endblock %}
+{% block content %}
+{% if not v %}
+<p class="muted">Hier gibt es nichts mehr anzuzeigen. <a href="{{ url_for('fints_overview') }}">Zurück zu den Verbindungen</a> · <a href="{{ url_for('bank_import') }}">Zum Bankimport</a></p>
+{% else %}
+{% set fetch = v.mode == 'fetch' %}
+<p class="crumbs"><a href="{{ url_for('bank_import') if fetch else url_for('fints_overview') }}">‹ {{ 'Bankimport' if fetch else 'Bankverbindung (FinTS)' }}</a></p>
+<h1>{{ 'Abruf' if fetch else 'Test' }}: {{ v.name }}</h1>
+{% set pin_field %}
+  <div class="row"><div style="flex:0 1 260px"><label>Bank-PIN (wird nicht gespeichert)</label>
+    <input type="password" name="pin" required autocomplete="current-password" autofocus></div></div>
+{% endset %}
+{% set cancel %}
+  <form method="post" class="inline" action="{{ url_for('fints_cancel', rid=rid) }}" style="margin-left:8px">{{ csrf_field() }}<button class="secondary">Abbrechen</button></form>
+{% endset %}
+
+{% if v.kind == 'error' %}
+  <div class="flash error"><b>{{ v.head }}</b>
+    {% if v.hint %}<p style="margin:.5rem 0 0;white-space:pre-line">{{ v.hint }}</p>{% endif %}
+    {% if v.msg %}<p style="margin:.75rem 0 0;font-size:.9em;white-space:pre-line"><b>Einzelheiten</b><br>{{ v.msg }}</p>{% endif %}
+    {% if v.blocked %}<p style="margin:.75rem 0 0">Diese Verbindung ist jetzt bis {{ hhmm(v.blocked) }} Uhr gesperrt, damit die Bank Ihren Online-Zugang nicht sperrt. Prüfen Sie zuerst die PIN. <a href="{{ url_for('fints_overview') }}">Zu den Verbindungen</a></p>{% endif %}</div>
+  {% if v.cls %}<p class="muted small">{{ v.cls }}</p>{% endif %}
+
+{% elif v.kind in ('modes', 'media') %}
+  <form method="post" class="card busy-form" action="{{ url_for('fints_again', cid=v.conn) }}">
+    {{ csrf_field() }}<input type="hidden" name="mode" value="{{ v.mode }}">
+    {% if v.kind == 'modes' %}
+      <p style="margin-top:0">Wählen Sie, wie Sie Anmeldungen bei dieser Bank bestätigen (das Verfahren, das Sie in der App Ihrer Bank oder mit Ihrem Lesegerät nutzen).</p>
+      {% for m in v.modes %}<label class="choice"><input type="radio" name="tan_mode" value="{{ m.id }}" required> <span>{{ m.name }}{% if m.dec %} <span class="muted">(Bestätigung in einer App)</span>{% endif %}</span></label>{% endfor %}
+    {% else %}
+      <input type="hidden" name="tan_mode" value="{{ v.tmode }}">
+      <p style="margin-top:0">Verfahren „{{ v.mname }}“: Wählen Sie das Gerät, das die TAN erhält.</p>
+      <div class="row"><div style="flex:0 1 320px"><label>Gerät</label><select name="tan_medium" required>{% for m in v.media %}<option>{{ m }}</option>{% endfor %}</select></div></div>
+    {% endif %}
+    {{ pin_field }}
+    <button class="big">Weiter</button>{{ cancel }}
+  </form>
+
+{% elif v.kind in ('tan', 'decoupled') %}
+  {% set ch = v.ch %}
+  <div class="card">
+    <h2 style="margin-top:0">{{ 'Die Bank verlangt eine TAN' if v.kind == 'tan' else 'Die Bank bittet um Bestätigung in Ihrer App' }} <span class="muted" style="font-weight:400">({{ v.what }})</span></h2>
+    {% if ch.text %}<p style="white-space:pre-line">{{ ch.text }}</p>{% endif %}
+    {% if ch.medium %}<p class="muted">Gerät: {{ ch.medium }}</p>{% endif %}
+    {% if ch.img %}<p><img src="{{ ch.img }}" alt="TAN-Grafik" style="max-width:100%;image-rendering:pixelated"></p>{% endif %}
+    {% if ch.svg %}<p><img src="{{ ch.svg }}" alt="TAN-Grafik" style="max-width:100%"></p>{% endif %}
+  </div>
+  {% if v.wait %}<div class="flash error">Noch nicht bestätigt. Bestätigen Sie in Ihrer App und versuchen Sie es dann noch einmal.</div>{% endif %}
+  <form method="post" class="card busy-form" action="{{ url_for('fints_tan' if v.kind == 'tan' else 'fints_confirm', rid=rid) }}">
+    {{ csrf_field() }}{{ pin_field }}
+    {% if v.kind == 'tan' %}<div class="row"><div style="flex:0 1 260px"><label>{{ ch.label or 'TAN' }}</label>
+      <input type="text" name="tan" required autocomplete="one-time-code" {% if ch.len %}maxlength="{{ ch.len }}"{% endif %} {% if ch.numeric %}inputmode="numeric"{% endif %}></div></div>{% endif %}
+    <button class="big">{{ 'TAN senden' if v.kind == 'tan' else 'Ich habe bestätigt' }}</button>{{ cancel }}
+  </form>
+
+{% elif v.kind == 'done' %}
+  <div class="flash ok"><b>Die Verbindung funktioniert.</b> {% if v.bank %}{{ v.bank }} · {% endif %}{% if v.tan_name %}TAN-Verfahren: {{ v.tan_name }}{% endif %}</div>
+  <p>{% if v.tan %}Eine TAN oder Bestätigung wurde verlangt: {{ v.tan|join(', ') }}.{% else %}Bei diesem Test wurde keine TAN verlangt.{% endif %}</p>
+  {% for r in v.res %}
+  <div class="card">
+    <h3 style="margin:0 0 6px">{{ r.iban or r.number }} <span class="muted" style="font-weight:400">{{ r.name }}{% if r.bic %} · {{ r.bic }}{% endif %}</span></h3>
+    {% if r.err %}<p class="flash error" style="white-space:pre-line">{{ r.err }}</p>
+    {% else %}
+      <p>{{ r.n }} Buchung{{ 'en' if r.n != 1 }} in den letzten {{ v.days }} Tagen{% if r.n %} · eingegangen {{ money(r['in']) }}, bezahlt {{ money(r.out) }}{% endif %}</p>
+      {% if r.rows %}<table><tr><th>Datum</th><th class="r">Betrag</th><th>Name</th><th>Verwendungszweck</th></tr>
+        {% for x in r.rows %}<tr><td>{{ x.d[8:] }}.{{ x.d[5:7] }}.{{ x.d[:4] }}</td><td class="r">{{ money(x.a) }}{% if x.s %} <span class="chip amber">Rückbuchung</span>{% endif %}</td><td>{{ x.n }}</td><td class="small">{{ x.p }}</td></tr>{% endfor %}</table>
+        {% if r.n > r.rows|length %}<p class="muted small">Gezeigt werden die neuesten {{ r.rows|length }}.</p>{% endif %}{% endif %}
+    {% endif %}
+  </div>
+  {% else %}<p class="muted">Die Bank hat für diesen Benutzer keine Konten genannt.</p>{% endfor %}
+  <p class="muted">Das war nur ein Test: Es wurde nichts importiert. Sehen die Umsätze richtig aus, wählen Sie unter <a href="{{ url_for('fints_overview') }}#v{{ v.conn }}">Bankverbindung</a> die Konten zum Import und rufen sie auf dem <a href="{{ url_for('bank_import') }}">Bankimport</a> ab.</p>
+{% endif %}
+
+{% if v.log %}
+<details class="sub"><summary>Protokoll des Austauschs mit der Bank</summary>
+  <p class="muted small">PIN und Benutzerkennung sind unkenntlich gemacht, es kann aber Ihren Namen und Kontonummern enthalten. Prüfen Sie es, bevor Sie es weitergeben.</p>
+  <pre style="white-space:pre-wrap;word-break:break-all;font-size:.82em;max-height:420px;overflow:auto">{{ v.log|join('\n') }}</pre></details>
+{% endif %}
+{% include "_fints_busy.html" %}
+{% endif %}
+{% endblock %}

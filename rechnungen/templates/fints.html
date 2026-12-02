@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Bankverbindung (FinTS){% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('bank_import') }}">‹ Bankimport</a></p>
+<h1>Bankverbindung (FinTS)</h1>
+<p class="muted">Hier richten Sie die Verbindung zu Ihrer Bank ein und testen sie. Der Test meldet sich nur an, listet die Konten auf und zeigt die Umsätze der letzten {{ days }} Tage; importiert wird dabei nichts. Abgerufen wird auf der Seite <a href="{{ url_for('bank_import') }}">Bankimport</a>.
+  Ihre <b>Bank-PIN wird nie gespeichert</b>: Sie tippen sie bei jedem Test und jedem Abruf neu ein.</p>
+
+{% if why %}<div class="flash error">{{ why }}</div>{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">FinTS-Dienst</h2>
+  <p class="muted small" style="margin-top:0">Das Programm spricht nicht selbst mit der Bank, sondern über einen kleinen eigenen Webdienst (<a href="https://github.com/badda71/FinTS-service-api-wrapper" target="_blank" rel="noopener">FinTS-service-api-wrapper</a>). Dessen Adresse und Ihr API-Schlüssel gehören hierher. Die PIN geht an diesen Dienst, deshalb ist nur https:// erlaubt (http:// nur für denselben Rechner).</p>
+  {% if st.ok and not st.problems %}<p><span class="chip green">verbunden</span> Version {{ st.version }}{% if st.n %} · Bankenliste mit {{ st.n }} Banken{% else %} · keine Bankenliste geladen (die FinTS-Adresse der Bank muss selbst eingetragen werden){% endif %}</p>{% endif %}
+  <form method="post" action="{{ url_for('fints_service_save') }}">
+    {{ csrf_field() }}
+    <div class="row">
+      <div class="wide"><label>Adresse des Dienstes</label><input type="text" name="url" value="{{ url }}" placeholder="https://fints.example.org" autocomplete="off"></div>
+      <div class="wide"><label>API-Schlüssel{% if key_mask %} (gespeichert: {{ key_mask }}; leer lassen = behalten){% endif %}</label><input type="text" name="key" value="" placeholder="fsk_…" autocomplete="off"></div>
+    </div>
+    <button>Speichern</button>
+  </form>
+</div>
+
+<div class="toolbar"><h2 style="margin:0">Verbindungen</h2><span class="spacer" style="flex:1"></span><a class="btn" href="{{ url_for('fints_form', cid=0) }}">Verbindung hinzufügen</a></div>
+{% for x in conns %}{% set c = x.c %}
+<div class="card" id="v{{ c.id }}">
+  <h3 style="margin:0">{{ c.name }}</h3>
+  <p class="muted small" style="margin:.1rem 0 .5rem;word-break:break-all">{{ c.url }}</p>
+  <p>Bankleitzahl <b>{{ c.bank_code }}</b> · Benutzerkennung <b>{{ c.user_id }}</b> · TAN-Verfahren:
+    {% if c.tan_mode is none %}<span class="muted">noch nicht gewählt (wird beim Test gewählt)</span>
+    {% else %}<b>{{ c.tan_name or ('Verfahren ' ~ c.tan_mode) }}{% if c.tan_medium %} · {{ c.tan_medium }}{% endif %}</b>
+      <form method="post" class="inline" action="{{ url_for('fints_reset_tan', cid=c.id) }}">{{ csrf_field() }}<button class="secondary small">ändern</button></form>{% endif %}</p>
+  {% if x.blk %}<div class="flash error">{% if x.blk.reason == 'locked' %}Gesperrt: Die Bank hat diesen Zugang gesperrt. Lassen Sie ihn von der Bank entsperren und heben Sie die Sperre dann hier auf.{% else %}Gesperrt bis {{ hhmm(x.blk.until) }} Uhr nach falschen PINs, damit die Bank Ihren Online-Zugang nicht sperrt.{% endif %}
+    <form method="post" class="inline" action="{{ url_for('fints_unblock', cid=c.id) }}">{{ csrf_field() }}<button class="small">Sperre aufheben</button></form></div>{% endif %}
+  {% if x.acc %}
+  <form method="post" action="{{ url_for('fints_accounts', cid=c.id) }}" style="margin:0 0 14px">
+    {{ csrf_field() }}
+    <b>Konten, die abgerufen werden</b>
+    {% for a in x.acc %}
+    <div class="row" style="margin:6px 0;align-items:center">
+      <div class="wide"><label style="display:flex;gap:8px;align-items:center;color:var(--fg);font-size:1em;margin:0"><input type="checkbox" name="on" value="{{ a.key }}" {{ 'checked' if a.on }}> <span>{{ a.iban or a.key }}{% if a.name %} <span class="muted">· {{ a.name }}</span>{% endif %}</span></label></div>
+      <div><input type="text" name="label_{{ a.key }}" value="{{ a.label }}" maxlength="60" aria-label="Bezeichnung"></div>
+    </div>
+    {% endfor %}
+    <button class="secondary">Konten speichern</button>
+  </form>
+  {% else %}<p class="muted small">Nach einem Test oder Abruf stehen hier die Konten der Bank. Setzen Sie bei denen ein Häkchen, deren Umsätze importiert werden sollen.</p>{% endif %}
+  <form method="post" class="inline busy-form" action="{{ url_for('fints_test', cid=c.id) }}">
+    {{ csrf_field() }}
+    <input type="password" name="pin" required autocomplete="current-password" placeholder="Bank-PIN" style="width:10rem;display:inline-block">
+    <button class="big">Testen</button>
+  </form>
+  <div style="margin-top:12px" class="small">
+    <form method="post" class="inline" action="{{ url_for('fints_ping', cid=c.id) }}">{{ csrf_field() }}<button class="secondary small" title="Ohne PIN: erreicht der Dienst den Bankserver?">Adresse prüfen</button></form>
+    <a class="btn secondary small" href="{{ url_for('fints_form', cid=c.id) }}">Bearbeiten</a>
+    <form method="post" class="inline" action="{{ url_for('fints_delete', cid=c.id) }}" onsubmit="return confirm('Diese Verbindung löschen?')">{{ csrf_field() }}<button class="secondary small">Löschen</button></form>
+  </div>
+</div>
+{% else %}
+<p class="muted">Noch keine Verbindung. Legen Sie für jede Bank eine an.</p>
+{% endfor %}
+<p class="muted small">„Adresse prüfen“ testet nur, ob der FinTS-Dienst den Bankserver erreicht und dessen Zertifikat anerkennt. Dafür braucht es keine PIN.</p>
+{% include "_fints_busy.html" %}
+{% endblock %}

@@ -40,7 +40,7 @@
   <div class="split-sum" id="sum" aria-live="polite"></div>
   <button type="submit" class="big" id="go" disabled>Verteilt buchen</button>
   <a class="btn secondary" href="{{ url_for('payments') }}">Abbrechen</a>
-  {% if row %}<span class="muted small"> Abbrechen lässt diese Zahlung beim nächsten CSV-Import wieder erscheinen.</span>{% endif %}
+  {% if row %}<span class="muted small"> Abbrechen lässt diese Zahlung beim nächsten Bankimport wieder erscheinen.</span>{% endif %}
 </form>
 <script src="{{ url_for('static', filename='split.js') }}"></script>
 {% endblock %}

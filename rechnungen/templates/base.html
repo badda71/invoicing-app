@@ -24,7 +24,7 @@
     <span class="divider"></span>
     <a href="{{ url_for('invoice_run') }}" class="action {{ 'active' if path.startswith('/rechnungslauf') }}">Rechnungslauf{% if nav_unbilled %}<span class="badge" title="Besuche, die noch nicht abgerechnet sind">{{ nav_unbilled }}</span>{% endif %}</a>
     <a href="{{ url_for('sending') }}" class="action {{ 'active' if path.startswith('/versand') }}">Versand{% if nav_to_send %}<span class="badge" title="Rechnungen, die noch nicht versendet sind">{{ nav_to_send }}</span>{% endif %}</a>
-    <a href="{{ url_for('bank_import') }}" class="action {{ 'active' if path.startswith('/zahlungen/import') }}">CSV-Import</a>
+    <a href="{{ url_for('bank_import') }}" class="action {{ 'active' if path.startswith('/zahlungen/import') }}">Bankimport</a>
     <span class="spacer"></span>
     <a href="{{ url_for('settings') }}" class="minor {{ 'active' if path.startswith('/einstellungen') }}">Einstellungen</a>
   </nav>

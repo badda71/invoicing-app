@@ -26,7 +26,7 @@
   <h2>Zahlungen</h2>
   <div class="line"><span>{% if outstanding_count %}<b>{{ outstanding_cents|eur }}</b> noch offen <span class="muted">({{ outstanding_count }} Rechnung(en){% if overdue %}, davon <b style="color:var(--red)">{{ overdue|length }} überfällig</b>{% endif %})</span>
     {% else %}Keine offenen Rechnungen. ✓{% endif %}</span>
-    <span><a class="btn big" href="{{ url_for('bank_import') }}">CSV-Import</a>
+    <span><a class="btn big" href="{{ url_for('bank_import') }}">Bankimport</a>
       {% if outstanding_count %}<a class="btn secondary" href="{{ url_for('invoices', status='offen') }}">Offene Rechnungen</a>{% endif %}</span></div>
 </div></div>
 

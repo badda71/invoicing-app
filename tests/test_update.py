@@ -245,7 +245,7 @@ def test_folders_are_never_deleted_so_a_locked_pycache_cannot_break_the_update(r
 
     def rmtree(path, *a, **k):
         if "rechnungen" in Path(path).parts and ".update-tmp" not in Path(path).parts and ".vorherige-version" not in Path(path).parts:
-            raise PermissionError(5, "Zugriff verweigert", str(path))                        # what OneDrive did on Hazel's PC
+            raise PermissionError(5, "Zugriff verweigert", str(path))                        # what OneDrive did on a real PC
         return real_rmtree(path, *a, **k)
 
     monkeypatch.setattr(update.shutil, "rmtree", rmtree)
