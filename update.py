@@ -14,8 +14,10 @@ import io
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -37,10 +39,45 @@ def app_running(port: int = 0) -> bool:
         return False
 
 
-def fetch(url: str, accept: str | None = None, timeout: int = 10) -> bytes:
+def _contexts():
+    """TLS settings that are tried one after the other when the certificate check fails. All of them verify the
+    certificate and the host name; they differ only in where the trusted roots come from / how strictly the chain is judged."""
+    yield ssl.create_default_context()                              # the Windows certificate store (what the browser uses, too)
+    relaxed = ssl.create_default_context()                          # Python 3.13 rejects some virus scanners' certificates as "not strict"
+    relaxed.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
+    yield relaxed
+    try:                                                            # the list of trusted roots that comes with pip (nothing to install)
+        from pip._vendor import certifi
+        yield ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return
+
+
+def fetch(url: str, accept: str | None = None, timeout: int = 10, _open=urllib.request.urlopen) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "invoicing-app-updater", **({"Accept": accept} if accept else {})})
-    with urllib.request.urlopen(req, timeout=timeout) as r:          # https only: certificates are checked by Python
-        return r.read()
+    failure = None
+    for context in _contexts():
+        try:
+            with _open(req, timeout=timeout, context=context) as r:      # https only
+                return r.read()
+        except urllib.error.URLError as e:
+            if not isinstance(e.reason, ssl.SSLError):               # no internet, DNS, HTTP error ...: other TLS settings will not help
+                raise
+            failure = e
+        except ssl.SSLError as e:
+            failure = e
+    raise failure
+
+
+def _why(e: Exception) -> str:
+    """What went wrong, short but specific enough to find the cause (the bare class name 'URLError' says nothing)."""
+    if isinstance(e, (ValueError, RuntimeError)):                    # our own messages are readable as they are
+        return str(e)
+    if isinstance(e, urllib.error.HTTPError):
+        return f"GitHub antwortet mit Fehler {e.code}"
+    if isinstance(e, urllib.error.URLError):
+        return f"{type(e.reason).__name__}: {e.reason}"
+    return type(e).__name__ + (f": {e}" if str(e) else "")
 
 
 def verify_start(root: Path) -> bool:
@@ -72,8 +109,8 @@ def check_and_update(root: Path = ROOT, repo: str = REPO, fetch=fetch, verify=ve
     try:
         return _update(Path(root), repo, fetch, verify, install_requirements)
     except Exception as e:                                           # no internet, GitHub down, broken zip, disk full ...
-        why = str(e) if isinstance(e, (ValueError, RuntimeError)) else type(e).__name__      # our own messages are readable
-        return f"Update nicht möglich ({why}) - es wird die vorhandene Version {installed_version(Path(root))} gestartet."
+        return (f"Update nicht möglich ({_why(e)[:300]}) - es wird die vorhandene Version {installed_version(Path(root))} gestartet. "
+                f"[Python {sys.version.split()[0]}, {ssl.OPENSSL_VERSION}]")
 
 
 def _update(root: Path, repo: str, fetch, verify, install_requirements) -> str:

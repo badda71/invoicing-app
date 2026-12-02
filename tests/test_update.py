@@ -156,3 +156,62 @@ def test_a_second_start_only_opens_the_browser(monkeypatch):
     finally:
         srv.close()
     assert opened == [f"http://127.0.0.1:{port}/"] and run.already_running(port) is False
+
+
+# ------------------------------------------------------------------ certificate trouble on a PC (browser works, Python does not)
+import ssl
+from urllib.error import HTTPError
+
+
+class FakeResponse:
+    def __init__(self, data): self.data = data
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def read(self): return self.data
+
+
+def test_fetch_tries_other_tls_settings_when_the_certificate_check_fails():
+    seen = []
+
+    def opener(req, timeout, context):
+        seen.append(context)
+        if len(seen) < 2:                                                            # the first (Windows store) context fails
+            raise URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+        return FakeResponse(b"ok")
+
+    assert update.fetch("https://example.org", _open=opener) == b"ok"
+    assert len(seen) == 2 and seen[0].verify_mode == seen[1].verify_mode == ssl.CERT_REQUIRED     # still verifies, never disabled
+    assert seen[1].check_hostname is True and not (seen[1].verify_flags & getattr(ssl, "VERIFY_X509_STRICT", 0))
+
+
+def test_fetch_does_not_retry_when_the_problem_is_not_the_certificate():
+    calls = []
+
+    def opener(req, timeout, context):
+        calls.append(1)
+        raise URLError(OSError("getaddrinfo failed"))
+
+    with pytest.raises(URLError):
+        update.fetch("https://example.org", _open=opener)
+    assert len(calls) == 1
+
+
+def test_fetch_gives_up_after_all_settings_failed():
+    def opener(req, timeout, context):
+        raise URLError(ssl.SSLCertVerificationError("certificate verify failed"))
+
+    with pytest.raises(URLError, match="certificate verify failed"):
+        update.fetch("https://example.org", _open=opener)
+
+
+@pytest.mark.parametrize("error, expected", [
+    (URLError(ssl.SSLCertVerificationError("certificate verify failed")), "SSLCertVerificationError"),
+    (URLError(OSError("getaddrinfo failed")), "OSError: getaddrinfo failed"),
+    (HTTPError("https://x", 403, "rate limit", {}, None), "Fehler 403"),
+    (TimeoutError(), "TimeoutError"),
+])
+def test_the_message_names_the_real_reason(root, error, expected):
+    msg, _ = run(root, Net(error=error))
+    assert "Update nicht möglich" in msg and expected in msg and "OpenSSL" in msg and "aaaaaaa" in msg
+    if "SSL" in expected:
+        assert "certificate verify failed" in msg
