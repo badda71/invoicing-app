@@ -1,8 +1,11 @@
 """Start the invoicing app and open it in the browser:  python run.py"""
 import os
 import socket
+import sys
 import threading
 import webbrowser
+
+sys.dont_write_bytecode = True       # .pyc files only get locked by OneDrive / virus scanners and make updates fail
 
 from rechnungen.web import create_app
 

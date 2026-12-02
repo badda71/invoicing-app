@@ -30,7 +30,9 @@ and printed centred above the letterhead of **new** invoices (already issued PDF
 `start.bat` runs `update.py` before the program starts: it asks GitHub whether the public repository has a newer version and,
 if so, installs it (program files only; the `data` and `.venv` folders are never touched; packages are reinstalled only when
 `requirements.txt` changed). The old version stays in `.vorherige-version` and is restored automatically if the new one does not
-start. Without internet the installed version simply starts. While the program is running in another window, no update is installed (it would mix old and new files), and a second double-click on `start.bat` just opens the browser again. The installed version is shown at the bottom of *Einstellungen*.
+start or if anything goes wrong while the files are replaced. Files are replaced one by one (on Windows, OneDrive and virus scanners lock
+files for a moment, so they are retried), and if an update was ever cut off, the next start repairs the installation from the backup.
+No `.pyc` files are written (they only get locked). Without internet the installed version simply starts. While the program is running in another window, no update is installed (it would mix old and new files), and a second double-click on `start.bat` just opens the browser again. The installed version is shown at the bottom of *Einstellungen*.
 Set the environment variable `RECHNUNGEN_NO_UPDATE=1` to switch updating off, `RECHNUNGEN_UPDATE_REPO=owner/name` to use another repository.
 If a new `start.bat` is part of an update, it is saved as `start.bat.neu` (a running batch file must not be overwritten) - rename it when convenient.
 
@@ -137,7 +139,7 @@ rechnungen/billing.py    all business rules (no Flask in here)     rechnungen/ma
 rechnungen/pdf.py        invoice layout (reportlab)                rechnungen/import_excel.py  one-time import
 rechnungen/web.py        routes (German UI)                        rechnungen/templates/  Jinja pages
 ```
-Tests: `pip install -r requirements-dev.txt && pytest` (152 tests: numbering, state machine, atomic invoice creation,
+Tests: `pip install -r requirements-dev.txt && pytest` (169 tests: numbering, state machine, atomic invoice creation,
 PDF text, mail drafts, bank CSV variants + matching, Excel import, the full web flow, CSRF/host checks).
 
 Design notes

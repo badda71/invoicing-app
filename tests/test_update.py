@@ -131,6 +131,7 @@ def test_app_running_sees_a_listening_port_only():
 
 def test_no_update_while_the_app_runs(monkeypatch, root):
     monkeypatch.delenv("RECHNUNGEN_NO_UPDATE", raising=False)
+    monkeypatch.setattr(update, "repair_if_broken", lambda *a, **k: "")
     monkeypatch.setattr(update, "app_running", lambda port=0: True)
     monkeypatch.setattr(update, "check_and_update", lambda *a, **k: pytest.fail("must not update a running program"))
     assert "läuft schon" in update.main()
@@ -215,3 +216,102 @@ def test_the_message_names_the_real_reason(root, error, expected):
     assert "Update nicht möglich" in msg and expected in msg and "OpenSSL" in msg and "aaaaaaa" in msg
     if "SSL" in expected:
         assert "certificate verify failed" in msg
+
+
+# ------------------------------------------------------------------ OneDrive / virus scanner locks files: never leave a half-replaced program
+def test_any_error_while_replacing_puts_the_old_version_back(root, monkeypatch):
+    real = update._copy_file
+
+    def flaky(src, dst):
+        if dst.name == "neu.html":                                                   # fails in the middle of the new templates
+            raise PermissionError(5, "Zugriff verweigert")
+        real(src, dst)
+
+    monkeypatch.setattr(update, "_copy_file", flaky)
+    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    msg, _ = run(root, Net())
+    assert "Update nicht möglich" in msg and "Zugriff verweigert" in msg and "wiederhergestellt" in msg
+    assert (root / "rechnungen" / "web.py").read_text() == "OLD web" and (root / "run.py").read_text() == "OLD run"
+    assert (root / "rechnungen" / "templates" / "alt.html").read_text() == "stale"           # every old file is back ...
+    assert not (root / "rechnungen" / "templates" / "neu.html").exists() and not (root / "README.md").exists()   # ... new ones are gone
+    assert (root / "requirements.txt").read_text() == "Flask>=2\n"
+    assert (root / ".version").read_text().startswith(SHA_A) and (root / "data" / "rechnungen.db").read_text() == "DATABASE"
+
+
+def test_folders_are_never_deleted_so_a_locked_pycache_cannot_break_the_update(root, monkeypatch):
+    cache = root / "rechnungen" / "__pycache__"
+    cache.mkdir(); (cache / "web.cpython-313.pyc").write_bytes(b"locked")
+    real_rmtree = update.shutil.rmtree
+
+    def rmtree(path, *a, **k):
+        if "rechnungen" in Path(path).parts and ".update-tmp" not in Path(path).parts and ".vorherige-version" not in Path(path).parts:
+            raise PermissionError(5, "Zugriff verweigert", str(path))                        # what OneDrive did on Hazel's PC
+        return real_rmtree(path, *a, **k)
+
+    monkeypatch.setattr(update.shutil, "rmtree", rmtree)
+    msg, _ = run(root, Net())
+    assert "Neue Version bbbbbbb installiert" in msg
+    assert (root / "rechnungen" / "web.py").read_text() == "NEW web" and (cache / "web.cpython-313.pyc").exists()
+    assert not (root / "rechnungen" / "templates" / "alt.html").exists()                        # stale file still removed
+
+
+def test_a_stale_file_that_cannot_be_removed_does_not_stop_the_update(root, monkeypatch):
+    real = Path.unlink
+
+    def unlink(self, *a, **k):
+        if self.name == "alt.html":
+            raise PermissionError(5, "Zugriff verweigert")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    msg, _ = run(root, Net())
+    assert "Neue Version bbbbbbb installiert" in msg and (root / "rechnungen" / "web.py").read_text() == "NEW web"
+
+
+def test_a_short_lock_is_waited_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    attempts = []
+
+    def action():
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise PermissionError(5, "Zugriff verweigert")
+        return "ok"
+
+    assert update._retry(action, tmp_path / "x") == "ok" and len(attempts) == 3
+    with pytest.raises(PermissionError):
+        update._retry(lambda: (_ for _ in ()).throw(PermissionError(5, "x")), tmp_path / "x", tries=2)
+
+
+def full_program(r: Path, text: str) -> None:
+    for name in update.MUST_HAVE:
+        (r / name).parent.mkdir(parents=True, exist_ok=True); (r / name).write_text(text)
+    (r / "rechnungen" / "templates").mkdir(exist_ok=True); (r / "rechnungen" / "templates" / "dashboard.html").write_text(text)
+
+
+def test_a_broken_installation_repairs_itself_from_the_backup(tmp_path):
+    r = tmp_path / "app"
+    full_program(r, "NEW")
+    full_program(r / ".vorherige-version", "OLD")
+    assert update.repair_if_broken(r) == ""                                                # intact: nothing to do
+    import shutil
+    shutil.rmtree(r / "rechnungen" / "templates")                                           # what the cut-off update left behind
+    msg = update.repair_if_broken(r)
+    assert "wiederhergestellt" in msg and (r / "rechnungen" / "templates" / "dashboard.html").read_text() == "OLD"
+    assert (r / "rechnungen" / "web.py").read_text() == "OLD" and update.repair_if_broken(r) == ""
+
+
+def test_a_broken_installation_without_backup_says_what_to_do(tmp_path):
+    r = tmp_path / "app"
+    full_program(r, "X")
+    (r / "rechnungen" / "templates" / "dashboard.html").unlink()
+    assert "ZIP neu entpacken" in update.repair_if_broken(r)
+
+
+def test_start_repairs_first_and_then_updates(tmp_path, monkeypatch):
+    monkeypatch.delenv("RECHNUNGEN_NO_UPDATE", raising=False)
+    monkeypatch.setattr(update, "app_running", lambda port=0: False)
+    monkeypatch.setattr(update, "repair_if_broken", lambda *a, **k: "repariert")
+    monkeypatch.setattr(update, "check_and_update", lambda *a, **k: "aktualisiert")
+    assert update.main() == "repariert\naktualisiert"

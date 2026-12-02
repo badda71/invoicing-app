@@ -5,9 +5,16 @@ Called by start.bat before the program starts:   .venv\Scripts\python update.py
 * Only program files are replaced. The folders  data  (database, PDFs, backups, logo)  and  .venv  are never touched.
 * Without internet, or on any problem, the version that is already installed simply starts (nothing is changed).
 * The previous version is kept in  .vorherige-version  (one generation) and restored if the new one does not start.
+* Files are replaced one by one (never whole folders deleted): on Windows, OneDrive and virus scanners lock files for a moment.
+  Any error while replacing puts the old version back; a broken installation (an earlier update that was cut off) repairs itself.
+* No .pyc files are written (they only get locked by OneDrive / virus scanners and are rebuilt in a blink).
 * Switch off:  set RECHNUNGEN_NO_UPDATE=1
 """
 from __future__ import annotations
+
+import sys
+
+sys.dont_write_bytecode = True
 
 import hashlib
 import io
@@ -15,8 +22,9 @@ import os
 import shutil
 import socket
 import ssl
+import stat
 import subprocess
-import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -82,7 +90,7 @@ def _why(e: Exception) -> str:
 
 def verify_start(root: Path) -> bool:
     """Does the new program at least import? (run in a separate process, so nothing stays loaded here)"""
-    r = subprocess.run([sys.executable, "-c", "import rechnungen.web"], cwd=str(root), capture_output=True, timeout=120)
+    r = subprocess.run([sys.executable, "-B", "-c", "import rechnungen.web"], cwd=str(root), capture_output=True, timeout=120)
     return r.returncode == 0
 
 
@@ -98,10 +106,96 @@ def installed_version(root: Path = ROOT) -> str:
     return _read_version(root)["sha"][:7] or "lokal"
 
 
-def _mirror(src: Path, dst: Path) -> None:
-    if dst.exists():
-        shutil.rmtree(dst)
-    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+def _retry(action, path: Path, tries: int = 5):
+    """Windows: OneDrive, virus scanners and Explorer lock files for a moment ('Zugriff verweigert') - try again a few times."""
+    for n in range(tries):
+        try:
+            return action()
+        except PermissionError:
+            if n == tries - 1:
+                raise
+            try:
+                os.chmod(path, stat.S_IWRITE)                        # a read-only flag also gives 'Zugriff verweigert'
+            except OSError:
+                pass
+            time.sleep(0.4 * (n + 1))
+
+
+def _copy_file(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    _retry(lambda: shutil.copy2(src, dst), dst)
+
+
+def _skipped(rel: Path) -> bool:
+    return "__pycache__" in rel.parts or rel.suffix == ".pyc"
+
+
+def _sync_tree(src: Path, dst: Path, prune: bool = True) -> None:
+    """Make dst look like src, file by file. Folders are never deleted wholesale; what cannot be removed (locked, stale) stays."""
+    dst.mkdir(parents=True, exist_ok=True)
+    wanted = set()
+    for p in sorted(src.rglob("*")):
+        rel = p.relative_to(src)
+        if _skipped(rel):
+            continue
+        wanted.add(rel)
+        if p.is_dir():
+            (dst / rel).mkdir(parents=True, exist_ok=True)
+        else:
+            _copy_file(p, dst / rel)
+    if prune:
+        for p in sorted(dst.rglob("*"), key=lambda x: len(x.parts), reverse=True):      # deepest first
+            rel = p.relative_to(dst)
+            if _skipped(rel) or rel in wanted:
+                continue
+            try:
+                p.rmdir() if p.is_dir() and not p.is_symlink() else _retry(p.unlink, p)
+            except OSError:
+                pass                                                  # a stale leftover does no harm
+
+
+def _put(src: Path, dst: Path, prune: bool = True) -> None:
+    if src.is_dir():
+        _sync_tree(src, dst, prune)
+    else:
+        _copy_file(src, dst)
+
+
+def _restore(root: Path, backup: Path, replaced: list, existed: set) -> list:
+    """Put the old version back (best effort, every item on its own). Returns the names that could not be restored."""
+    failed = []
+    for name in replaced:
+        target = root / name
+        try:
+            if name in existed:
+                _put(backup / name, target)
+            elif target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+            elif target.exists():
+                target.unlink()
+        except Exception:
+            failed.append(name)
+    return failed
+
+
+def _intact(root: Path) -> bool:
+    return all((root / m).exists() for m in MUST_HAVE) and any((root / "rechnungen" / "templates").glob("*.html"))
+
+
+def repair_if_broken(root: Path = ROOT) -> str:
+    """An update that was cut off must never leave the program unusable: restore the previous version. '' = all fine."""
+    root = Path(root)
+    if _intact(root):
+        return ""
+    backup = root / ".vorherige-version"
+    items = [p.name for p in sorted(backup.iterdir())] if backup.is_dir() else []
+    if not items:
+        return ("Die Installation ist unvollständig und es gibt keine Sicherung. Bitte die Programm-ZIP neu entpacken "
+                "(den Ordner data dabei behalten).")
+    failed = _restore(root, backup, items, set(items))
+    if failed or not _intact(root):
+        return f"Die Installation ist unvollständig und konnte nicht repariert werden ({', '.join(failed) or 'Dateien fehlen'}). Bitte die Programm-ZIP neu entpacken."
+    return "Die Installation war unvollständig (ein früheres Update wurde abgebrochen) - die vorherige Version wurde wiederhergestellt."
 
 
 def check_and_update(root: Path = ROOT, repo: str = REPO, fetch=fetch, verify=verify_start, install_requirements=None) -> str:
@@ -139,40 +233,37 @@ def _update(root: Path, repo: str, fetch, verify, install_requirements) -> str:
         new = staging / top.rstrip("/")
         backup = root / ".vorherige-version"
         if backup.exists():
-            shutil.rmtree(backup)
-        backup.mkdir()
-        replaced = []
-        for item in sorted(new.iterdir()):                           # copy the old program aside, then put the new one in place
-            if item.name in KEEP:
-                continue
-            target = root / item.name
-            if target.exists():
-                (shutil.copytree if target.is_dir() else shutil.copy2)(target, backup / item.name)
-            replaced.append(item.name)
-            if item.is_dir():
-                _mirror(item, target)
-            else:
-                shutil.copy2(item, target)
-        news = new / "start.bat"
-        note = ""
-        if news.exists() and (not (root / "start.bat").exists() or news.read_bytes() != (root / "start.bat").read_bytes()):
-            shutil.copy2(news, root / "start.bat.neu")               # start.bat is running right now: never overwrite it
-            note = " Es gibt auch eine neue start.bat.neu - bei Gelegenheit start.bat damit ersetzen."
+            shutil.rmtree(backup, ignore_errors=True)
+        backup.mkdir(exist_ok=True)
+        replaced, existed = [], set()
+        try:
+            for item in sorted(new.iterdir()):                       # copy the old program aside, then put the new one in place
+                if item.name in KEEP:
+                    continue
+                target = root / item.name
+                if target.exists():
+                    _put(target, backup / item.name, prune=False)
+                    existed.add(item.name)
+                replaced.append(item.name)
+                _put(item, target)
+            news = new / "start.bat"
+            note = ""
+            if news.exists() and (not (root / "start.bat").exists() or news.read_bytes() != (root / "start.bat").read_bytes()):
+                _copy_file(news, root / "start.bat.neu")             # start.bat is running right now: never overwrite it
+                note = " Es gibt auch eine neue start.bat.neu - bei Gelegenheit start.bat damit ersetzen."
 
-        req_hash = hashlib.sha256((new / "requirements.txt").read_bytes()).hexdigest()[:16]
-        if req_hash != current["req"]:
-            (install_requirements or _pip_install)(root)
-        if not verify(root):                                         # the new version does not start -> back to the old one
-            for name in replaced:
-                target = root / name
-                if target.is_dir():
-                    shutil.rmtree(target)
-                elif target.exists():
-                    target.unlink()
-                if (backup / name).exists():
-                    (shutil.copytree if (backup / name).is_dir() else shutil.copy2)(backup / name, target)
-            raise RuntimeError("die neue Version startet nicht, die alte wurde wiederhergestellt")
-        (root / ".version").write_text(f"{latest} {req_hash}\n", encoding="utf-8")
+            req_hash = hashlib.sha256((new / "requirements.txt").read_bytes()).hexdigest()[:16]
+            if req_hash != current["req"]:
+                (install_requirements or _pip_install)(root)
+            if not verify(root):
+                raise RuntimeError("die neue Version startet nicht")
+            (root / ".version").write_text(f"{latest} {req_hash}\n", encoding="utf-8")
+        except Exception as e:                                       # whatever went wrong: the old version comes back
+            failed = _restore(root, backup, replaced, existed)
+            if failed:
+                raise RuntimeError(f"{_why(e)} - die alte Version konnte nicht ganz wiederhergestellt werden ({', '.join(failed)}); "
+                                   f"beim nächsten Start wird das nachgeholt") from e
+            raise RuntimeError(f"{_why(e)} - die alte Version wurde wiederhergestellt") from e
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return f"Neue Version {latest[:7]} installiert (vorher: {current['sha'][:7] or 'lokal'}).{note}"
@@ -183,11 +274,12 @@ def _pip_install(root: Path) -> None:
 
 
 def main() -> str:
-    if os.environ.get("RECHNUNGEN_NO_UPDATE") == "1":
-        return "Automatisches Update ist ausgeschaltet."
     if app_running():                    # replacing files under a running program would mix old and new versions
         return "Das Programm läuft schon in einem anderen Fenster - Update wird übersprungen (nach dem Schließen beim nächsten Start)."
-    return check_and_update()
+    repaired = repair_if_broken()
+    if os.environ.get("RECHNUNGEN_NO_UPDATE") == "1":
+        return repaired or "Automatisches Update ist ausgeschaltet."
+    return (repaired + "\n" if repaired else "") + check_and_update()
 
 
 if __name__ == "__main__":
