@@ -335,7 +335,7 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
         elif flt != "alle":
             rows = [d for d in rows if d["state"] == flt]
         if words:                                           # every word must occur, in any order
-            hay = lambda d: norm(d["recipient"] + " " + d["number"])
+            hay = lambda d: norm(" ".join([d["recipient"], d["number"], *d["patients"]]))
             rows = [d for d in rows if all(w in hay(d) for w in words)]
         # the state of an invoice depends on today's date and its payments, so the list is filtered here and then cut into pages
         offset = max(request.args.get("offset", 0, type=int), 0)

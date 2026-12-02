@@ -22,7 +22,7 @@ th { background:#eef1f4; font-size:.85em; text-transform:uppercase; letter-spaci
 tr:last-child td { border-bottom:0; } td.r, th.r { text-align:right; white-space:nowrap; }
 a { color:var(--blue); } .muted { color:var(--muted); } .small { font-size:.88em; }
 label { display:block; font-size:.88em; color:var(--muted); margin:0 0 3px; }
-input[type=text], input[type=email], input[type=date], input[type=number], input[type=file], select, textarea {
+input[type=text], input[type=search], input[type=email], input[type=date], input[type=number], input[type=file], select, textarea {
   width:100%; padding:8px 10px; border:1px solid #b9c1cc; border-radius:7px; font:inherit; background:#fff; }
 textarea { min-height:90px; }
 .row { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; } .row > div { flex:1 1 170px; } .row > div.wide { flex:2 1 300px; }
@@ -78,6 +78,7 @@ td.act { white-space:nowrap; text-align:right; } td.act form { margin:0 0 0 4px;
 
 /* combobox (text field + list) and the "load more" row under long tables */
 input[data-combo]:invalid:not(:placeholder-shown) { border-color:#c0392b; }
+body.searching table[data-live-region] { opacity:.55; transition:opacity .15s; }
 .more { text-align:center; padding:14px 0 4px; } .more[hidden] { display:none; }
 input[list] { padding-right:34px; background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='%236b7787' stroke-width='1.7'/></svg>") no-repeat right 12px center; }
 input[list]::-webkit-calendar-picker-indicator { opacity:0; width:30px; cursor:pointer; }       /* our arrow shows always, the native one only clicks */

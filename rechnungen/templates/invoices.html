@@ -3,16 +3,16 @@
 {% block content %}
 <div class="pagehead"><h1>Rechnungen</h1><span class="grow"></span>
   <a class="btn big" href="{{ url_for('invoice_run') }}">+ Neue Rechnungen (Rechnungslauf)</a></div>
-<div class="tabs">
+<div class="tabs" data-live-region="tabs">
   {% set tabs = [('alle','Alle',false),('zu_versenden','Zu versenden (' ~ counts.zu_versenden ~ ')',false),('offen','Offen (' ~ (counts.offen + counts.ueberfaellig) ~ ')',false),('ueberfaellig','Überfällig (' ~ counts.ueberfaellig ~ ')',false),('bezahlt','Bezahlt',false),('abgeschrieben','Ausgebucht (' ~ counts.abgeschrieben ~ ')',true),('storniert','Storniert',true)] %}
   {% for key, label, minor in tabs %}<a href="{{ url_for('invoices', status=key, q=q) }}" class="{{ 'active' if status == key }}{{ ' minor' if minor }}">{{ label }}</a>{% endfor %}
 </div>
-<form method="get" class="toolbar"><input type="hidden" name="status" value="{{ status }}">
-  <input type="text" name="q" value="{{ q }}" placeholder="Nummer oder Name suchen …" style="width:260px"><button class="secondary">Suchen</button></form>
-<table id="rows">
-  <tr><th>Nr.</th><th>Datum</th><th>Empfänger</th><th class="r">Betrag</th><th class="r">Offen</th><th>Zustellung</th><th>Status</th><th></th></tr>
+<form method="get" class="toolbar" data-live><input type="hidden" name="status" value="{{ status }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Nummer, Empfänger oder Patient suchen …" style="width:320px" autocomplete="off"></form>
+<table id="rows" data-live-region="table">
+  <tr><th>Nr.</th><th>Datum</th><th>Empfänger</th><th>Patient</th><th class="r">Betrag</th><th class="r">Offen</th><th>Zustellung</th><th>Status</th><th></th></tr>
   {% include "_invoice_rows.html" %}
-  {% if not rows %}<tr><td colspan="8" class="muted">Keine Rechnungen.</td></tr>{% endif %}
+  {% if not rows %}<tr><td colspan="9" class="muted">Keine Rechnungen.</td></tr>{% endif %}
 </table>
-<div id="more" class="more" data-table="#rows" data-next="{{ next_offset }}" data-url="{{ url_for('invoices', status=status, q=q, teil=1) }}" {{ 'hidden' if next_offset == '' }}><button type="button" class="secondary">Weitere anzeigen</button></div>
+<div id="more" class="more" data-live-region="more" data-table="#rows" data-next="{{ next_offset }}" data-url="{{ url_for('invoices', status=status, q=q, teil=1) }}" {{ 'hidden' if next_offset == '' }}><button type="button" class="secondary">Weitere anzeigen</button></div>
 {% endblock %}

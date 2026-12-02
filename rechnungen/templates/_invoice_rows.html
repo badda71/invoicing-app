@@ -2,6 +2,7 @@
   <tr>
     <td><a href="{{ url_for('invoice', iid=d.id) }}">{{ d.number }}</a></td>
     <td>{{ d.invoice_date|de }}</td><td>{{ d.recipient }}</td>
+    <td>{% for name in d.patients %}{% if name %}{{ name }}{% else %}<span class="muted">selbst</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
     <td class="r">{{ d.total_cents|eur }}</td>
     <td class="r">{{ d.outstanding|eur if d.state in ('offen','ueberfaellig','zu_versenden','abgeschrieben') else '' }}</td>
     <td>{{ 'E-Mail' if d.delivery == 'email' else 'Brief' }}</td>

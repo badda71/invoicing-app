@@ -2,13 +2,13 @@
 {% block title %}Zahlungen{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>Zahlungen</h1><span class="grow"></span>
-  <form method="get" class="bar"><input type="text" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px"><button class="secondary">Suchen</button></form>
+  <form method="get" class="bar" data-live><input type="search" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px" autocomplete="off"></form>
   <a class="btn big" href="{{ url_for('payment_new') }}">+ Neue Zahlung</a></div>
 <p class="muted">Eingegangene Zahlungen. Viele Zahlungen auf einmal buchen Sie über den <a href="{{ url_for('bank_import') }}">CSV-Import</a> des Kontoauszugs.</p>
-<table id="rows">
+<table id="rows" data-live-region="table">
   <tr><th>Datum</th><th>Rechnung</th><th>Kunde</th><th class="r">Betrag</th><th>Quelle</th><th>Verwendungszweck / Notiz</th><th></th></tr>
   {% include "_payment_rows.html" %}
   {% if not rows %}<tr><td colspan="7" class="muted">Noch keine Zahlungen.</td></tr>{% endif %}
 </table>
-<div id="more" class="more" data-table="#rows" data-next="{{ next_offset }}" data-url="{{ url_for('payments', q=q, teil=1) }}" {{ 'hidden' if next_offset == '' }}><button type="button" class="secondary">Weitere anzeigen</button></div>
+<div id="more" class="more" data-live-region="more" data-table="#rows" data-next="{{ next_offset }}" data-url="{{ url_for('payments', q=q, teil=1) }}" {{ 'hidden' if next_offset == '' }}><button type="button" class="secondary">Weitere anzeigen</button></div>
 {% endblock %}

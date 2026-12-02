@@ -41,7 +41,7 @@ It contains patient data - treat the folder accordingly and keep backups somewhe
 ## Daily use
 
 The menu follows the data: **Besuche · Kunden · Rechnungen · Zahlungen**. Every one of these four pages works the same way:
-an overview table (with search; several words in any order are fine), a **+ Neu** button, **Ändern** per row, and **Löschen** - or **Deaktivieren** where deleting would
+an overview table (with a search that updates while you type; several words in any order are fine - on the invoice list the patients are searched too), a **+ Neu** button, **Ändern** per row, and **Löschen** - or **Deaktivieren** where deleting would
 destroy history (a customer with invoices or visits). Behind a thin divider are the three actions
 **Rechnungslauf**, **Versand** and **CSV-Import**, with a badge for what is waiting. *Einstellungen* is on the far right; the logo leads
 to the start page, which shows what is left to do.
@@ -129,7 +129,7 @@ rechnungen/billing.py    all business rules (no Flask in here)     rechnungen/ma
 rechnungen/pdf.py        invoice layout (reportlab)                rechnungen/import_excel.py  one-time import
 rechnungen/web.py        routes (German UI)                        rechnungen/templates/  Jinja pages
 ```
-Tests: `pip install -r requirements-dev.txt && pytest` (122 tests: numbering, state machine, atomic invoice creation,
+Tests: `pip install -r requirements-dev.txt && pytest` (128 tests: numbering, state machine, atomic invoice creation,
 PDF text, mail drafts, bank CSV variants + matching, Excel import, the full web flow, CSRF/host checks).
 
 Design notes

@@ -2,12 +2,12 @@
 {% block title %}Kunden{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>Kunden</h1><span class="grow"></span>
-  <form method="get" class="bar"><input type="text" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px">
-    {% if show_all %}<input type="hidden" name="alle" value="1">{% endif %}<button class="secondary">Suchen</button></form>
-  <a class="btn secondary" href="{{ url_for('customers', alle=(0 if show_all else 1)) }}">{{ 'Nur aktive' if show_all else 'Auch deaktivierte' }}</a>
+  <form method="get" class="bar" data-live><input type="search" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px" autocomplete="off">
+    {% if show_all %}<input type="hidden" name="alle" value="1">{% endif %}</form>
+  <a class="btn secondary" data-live-region="toggle" href="{{ url_for('customers', alle=(0 if show_all else 1), q=(q or None)) }}">{{ 'Nur aktive' if show_all else 'Auch deaktivierte' }}</a>
   <a class="btn big" href="{{ url_for('customer_new') }}">+ Neuer Kunde</a></div>
 <p class="muted">Ein Kunde ist der <b>Rechnungsempfänger</b> – der Patient selbst oder z. B. ein Betreuer. Wer behandelt wurde, tragen Sie beim <a href="{{ url_for('visit_new') }}">Besuch</a> ein.</p>
-<table>
+<table data-live-region="table">
   <tr><th>Kunde</th><th>Adresse</th><th>Zustellung</th><th>Patienten (aus den Besuchen)</th><th class="r">Rechnungen</th><th>Status</th><th></th></tr>
   {% for r in rows %}
   <tr class="{{ 'muted' if not r.c.active }}">

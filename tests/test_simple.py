@@ -554,3 +554,47 @@ def test_settings_page_shows_the_program_version(client):
         assert "Programmversion: 1234567" in client.get("/einstellungen").get_data(as_text=True)
     finally:
         version.unlink()
+
+
+# ------------------------------------------------------------------ Rechnungen: Patienten sichtbar und durchsuchbar
+def test_invoice_list_shows_and_finds_the_patients(client, app, wconn):
+    cid = make_customer(wconn, "Betreuer", "Bernd")
+    add_visits(wconn, cid, ["2026-11-02"], patient="Anna Alt")
+    add_visits(wconn, cid, ["2026-11-03"], patient="Ärmel Zweitpatient")
+    add_visits(wconn, cid, ["2026-11-04"])                                    # the customer himself
+    (iid,) = billing.issue_invoices(wconn, [cid], "2026-11-05", app.config["DATA_DIR"])
+    other, _ = invoice_for(app, wconn, "Andere", "Olga")                      # an invoice without a patient name
+    page = client.get("/rechnungen?status=alle").get_data(as_text=True)
+    assert "<th>Patient</th>" in page
+    row = page[page.index("Betreuer, Bernd"):]
+    row = row[:row.index("</tr>")]
+    assert "Anna Alt" in row and "Ärmel Zweitpatient" in row and "selbst" in row
+    assert row.index("selbst") < row.index("Anna Alt") < row.index("Ärmel")    # the customer first, then alphabetical
+    for q in ("anna", "ärmel", "aermel", "alt anna", "zweitpatient bernd"):   # ä = ae, any order, name + patient mixed
+        found = client.get("/rechnungen?status=alle&q=" + q).get_data(as_text=True)
+        assert "Betreuer, Bernd" in found and "Andere, Olga" not in found, q
+    assert "Keine Rechnungen" in client.get("/rechnungen?status=alle&q=niemand").get_data(as_text=True)
+    assert "Patient suchen" in page                                               # the placeholder says so
+
+
+# ------------------------------------------------------------------ Live-Suche: markierte Bereiche in allen Listen
+@pytest.mark.parametrize("url, regions", [
+    ("/besuche", {"table", "more", "toggle"}), ("/zahlungen", {"table", "more"}),
+    ("/rechnungen", {"tabs", "table", "more"}), ("/kunden", {"table", "toggle"}),
+])
+def test_every_list_searches_while_typing(client, url, regions):
+    import re
+    page = client.get(url).get_data(as_text=True)
+    assert '<form method="get" class="' in page and "data-live>" in page and 'type="search" name="q"' in page
+    assert "Suchen</button>" not in page                                          # no search button needed any more
+    assert regions <= set(re.findall(r'data-live-region="(\w+)"', page))
+    assert "live.js" in page and "more.js" in page
+    assert client.get("/static/live.js").status_code == 200
+
+
+def test_search_text_survives_the_toggle_links(client):
+    page = client.get("/besuche?q=anna").get_data(as_text=True)
+    assert 'href="/besuche?alle=1&amp;q=anna"' in page
+    assert 'value="anna"' in page
+    page = client.get("/kunden?q=roth&alle=1").get_data(as_text=True)
+    assert 'href="/kunden?alle=0&amp;q=roth"' in page

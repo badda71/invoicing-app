@@ -290,9 +290,14 @@ def invoice_overview(conn, today_iso: str) -> list:
     rows = conn.execute("""SELECT i.*, COALESCE(SUM(p.amount_cents), 0) AS paid_cents
                            FROM invoices i LEFT JOIN payments p ON p.invoice_id = i.id
                            GROUP BY i.id ORDER BY i.invoice_date DESC, i.number DESC""").fetchall()
+    patients = {}                       # invoice id -> patient names of its visits; '' (the customer himself) comes first
+    for v in conn.execute("""SELECT invoice_id, patient_name FROM visits WHERE invoice_id IS NOT NULL
+                             GROUP BY invoice_id, patient_name ORDER BY invoice_id, patient_name = '' DESC, lower(patient_name)"""):
+        patients.setdefault(v["invoice_id"], []).append(v["patient_name"])
     out = []
     for r in rows:
         d = dict(r)
+        d["patients"] = patients.get(r["id"], [])
         d["state"], d["state_label"], d["state_css"] = invoice_state(r, r["paid_cents"], today_iso)
         d["outstanding"] = max(r["total_cents"] - r["paid_cents"], 0)
         d["recipient"] = ", ".join(x for x in (r["recipient_last"], r["recipient_first"]) if x)
