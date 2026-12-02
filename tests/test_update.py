@@ -115,3 +115,44 @@ def test_strange_answer_from_the_commit_lookup_is_ignored(root):
 
 def test_installed_version_without_version_file(tmp_path):
     assert update.installed_version(tmp_path) == "lokal"
+
+
+# ------------------------------------------------------------------ never update under a running program
+def test_app_running_sees_a_listening_port_only():
+    import socket
+    srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+    port = srv.getsockname()[1]
+    try:
+        assert update.app_running(port) is True
+    finally:
+        srv.close()
+    assert update.app_running(port) is False                                         # nobody listens any more
+
+
+def test_no_update_while_the_app_runs(monkeypatch, root):
+    monkeypatch.delenv("RECHNUNGEN_NO_UPDATE", raising=False)
+    monkeypatch.setattr(update, "app_running", lambda port=0: True)
+    monkeypatch.setattr(update, "check_and_update", lambda *a, **k: pytest.fail("must not update a running program"))
+    assert "läuft schon" in update.main()
+    monkeypatch.setattr(update, "app_running", lambda port=0: False)
+    monkeypatch.setattr(update, "check_and_update", lambda *a, **k: "ok")
+    assert update.main() == "ok"
+    monkeypatch.setenv("RECHNUNGEN_NO_UPDATE", "1")
+    assert "ausgeschaltet" in update.main()
+
+
+def test_a_second_start_only_opens_the_browser(monkeypatch):
+    import socket
+    import run
+    srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+    port = srv.getsockname()[1]
+    try:
+        assert run.already_running(port) is True
+        opened = []
+        monkeypatch.setattr(run, "PORT", port)
+        monkeypatch.setattr(run.webbrowser, "open", opened.append)
+        monkeypatch.setattr(run, "create_app", lambda: pytest.fail("a second program must not be started"))
+        run.main()                                                                     # returns at once instead of starting again
+    finally:
+        srv.close()
+    assert opened == [f"http://127.0.0.1:{port}/"] and run.already_running(port) is False

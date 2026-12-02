@@ -30,7 +30,7 @@ and printed centred above the letterhead of **new** invoices (already issued PDF
 `start.bat` runs `update.py` before the program starts: it asks GitHub whether the public repository has a newer version and,
 if so, installs it (program files only; the `data` and `.venv` folders are never touched; packages are reinstalled only when
 `requirements.txt` changed). The old version stays in `.vorherige-version` and is restored automatically if the new one does not
-start. Without internet the installed version simply starts. The installed version is shown at the bottom of *Einstellungen*.
+start. Without internet the installed version simply starts. While the program is running in another window, no update is installed (it would mix old and new files), and a second double-click on `start.bat` just opens the browser again. The installed version is shown at the bottom of *Einstellungen*.
 Set the environment variable `RECHNUNGEN_NO_UPDATE=1` to switch updating off, `RECHNUNGEN_UPDATE_REPO=owner/name` to use another repository.
 If a new `start.bat` is part of an update, it is saved as `start.bat.neu` (a running batch file must not be overwritten) - rename it when convenient.
 

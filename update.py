@@ -13,6 +13,7 @@ import hashlib
 import io
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import urllib.request
@@ -20,10 +21,20 @@ import zipfile
 from pathlib import Path
 
 REPO = os.environ.get("RECHNUNGEN_UPDATE_REPO", "badda71/invoicing-app")      # owner/name of the public repository
+PORT = int(os.environ.get("RECHNUNGEN_PORT", "5000"))
 BRANCH = "main"
 ROOT = Path(__file__).resolve().parent
 KEEP = {"data", ".venv", ".git", ".version", ".vorherige-version", "__pycache__", ".pytest_cache", "start.bat"}
 MUST_HAVE = ("rechnungen/web.py", "rechnungen/__init__.py", "run.py", "requirements.txt")
+
+
+def app_running(port: int = 0) -> bool:
+    """True if something already answers on the app's port - i.e. the app is running in another window."""
+    try:
+        with socket.create_connection(("127.0.0.1", port or PORT), timeout=0.5):
+            return True
+    except OSError:
+        return False
 
 
 def fetch(url: str, accept: str | None = None, timeout: int = 10) -> bytes:
@@ -134,9 +145,14 @@ def _pip_install(root: Path) -> None:
     subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "-r", str(root / "requirements.txt")], check=True, timeout=600)
 
 
-if __name__ == "__main__":
+def main() -> str:
     if os.environ.get("RECHNUNGEN_NO_UPDATE") == "1":
-        print("Automatisches Update ist ausgeschaltet.")
-    else:
-        print("Suche nach Updates ...")
-        print(check_and_update())
+        return "Automatisches Update ist ausgeschaltet."
+    if app_running():                    # replacing files under a running program would mix old and new versions
+        return "Das Programm läuft schon in einem anderen Fenster - Update wird übersprungen (nach dem Schließen beim nächsten Start)."
+    return check_and_update()
+
+
+if __name__ == "__main__":
+    print("Suche nach Updates ...")
+    print(main())
