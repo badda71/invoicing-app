@@ -4,7 +4,7 @@
 <h1>Zahlungseingänge prüfen</h1>
 <p class="muted">{{ items|length }} Zeilen gelesen
   {% if n_dup %}· {{ n_dup }} schon früher importiert{% endif %}{% if n_debit %}· {{ n_debit }} Ausgaben übersprungen{% endif %}.
-  Sichere Treffer sind vorausgewählt. Bei „nicht buchen“ bleibt die Zeile für einen späteren Import offen; „ignorieren“ blendet sie dauerhaft aus.</p>
+  Sichere Treffer sind vorausgewählt. Bei „auf mehrere Rechnungen verteilen“ kommt nach dem Buchen eine Seite, auf der Sie die Beträge je Rechnung bestätigen. Bei „nicht buchen“ bleibt die Zeile für einen späteren Import offen; „ignorieren“ blendet sie dauerhaft aus.</p>
 <form method="post" action="{{ url_for('bank_book') }}">
   {{ csrf_field() }}
   <input type="hidden" name="token" value="{{ token }}">
@@ -19,6 +19,7 @@
       <td style="min-width:300px">
         <select name="sel_{{ it.idx }}">
           <option value="">nicht buchen</option>
+          <option value="split" {{ 'selected' if it.split_ids and it.confidence in ('sicher', 'wahrscheinlich') }}>auf mehrere Rechnungen verteilen …</option>
           {% for inv in open_invoices %}
           <option value="{{ inv.id }}" {{ 'selected' if it.invoice_id == inv.id and it.confidence in ('sicher', 'wahrscheinlich') }}>
             {{ inv.number }} · {{ inv.recipient }} · offen {{ inv.outstanding|eur }}{{ ' · ausgebucht' if inv.state == 'abgeschrieben' }}</option>

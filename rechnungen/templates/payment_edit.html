@@ -7,6 +7,9 @@
   {{ csrf_field() }}
   <p class="muted">Rechnung <a href="{{ url_for('invoice', iid=p.inv_id) }}">{{ p.number }}</a> · {{ p.recipient_last }}{% if p.recipient_first %}, {{ p.recipient_first }}{% endif %}
     {% if p.payer or p.reference %}<br>{{ p.payer }} {{ p.reference }}{% endif %}</p>
+  {% if group %}<p class="flash info">Teil einer <b>Sammelzahlung</b> über {{ group|sum(attribute=3)|eur }}:
+    {% for pid, inv_id, number, cents in group %}<a href="{{ url_for('invoice', iid=inv_id) }}">{{ number }}</a> ({{ cents|eur }}){% if not loop.last %}, {% endif %}{% endfor %}.
+    Datum und Notiz gelten für alle Teile, der Betrag nur für diese Rechnung. Löschen entfernt die ganze Sammelzahlung.</p>{% endif %}
   <div class="row">
     <div style="flex:0 1 180px"><label>Zahlungsdatum</label><input type="date" name="date" value="{{ p.pay_date }}"></div>
     <div style="flex:0 1 150px"><label>Betrag (€)</label><input type="text" name="amount" inputmode="decimal" value="{{ '%d,%02d'|format(p.amount_cents // 100, p.amount_cents % 100) }}" required></div>

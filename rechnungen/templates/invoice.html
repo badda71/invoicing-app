@@ -38,9 +38,9 @@
   {% for p in payments %}
   <tr><td>{{ p.pay_date|de }}</td><td class="r">{{ p.amount_cents|eur }}</td>
       <td>{{ {'bank':'CSV-Import','manual':'Von Hand','import':'Excel-Import'}.get(p.source, p.source) }}</td>
-      <td class="small">{{ p.payer }} {{ p.reference }} {{ p.note }}</td>
+      <td class="small">{{ p.payer }} {{ p.reference }} {{ p.note }}{% if p.group_id %}<br><span class="chip blue">Sammelzahlung {{ p.group_total|eur }} · {{ p.group_n }} Rechnungen</span>{% endif %}</td>
       <td class="act"><a class="btn secondary small" href="{{ url_for('payment_edit', pid=p.id) }}">Ändern</a>
-        <form class="inline" method="post" action="{{ url_for('payment_delete', pid=p.id) }}" onsubmit="return confirm('Diese Zahlung löschen?')">{{ csrf_field() }}<input type="hidden" name="next" value="{{ url_for('invoice', iid=inv.id) }}"><button class="secondary small">Löschen</button></form></td></tr>
+        <form class="inline" method="post" action="{{ url_for('payment_delete', pid=p.id) }}" onsubmit="return confirm('{% if p.group_id %}Die ganze Sammelzahlung ({{ p.group_n }} Rechnungen, {{ p.group_total|eur }}) löschen?{% else %}Diese Zahlung löschen?{% endif %}')">{{ csrf_field() }}<input type="hidden" name="next" value="{{ url_for('invoice', iid=inv.id) }}"><button class="secondary small">Löschen</button></form></td></tr>
   {% else %}<tr><td colspan="5" class="muted">Noch keine Zahlung.</td></tr>{% endfor %}
 </table>
 

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Zahlung verteilen{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ url_for('payments') }}">‹ Zahlungen</a></p>
+<h1>Eine Zahlung auf mehrere Rechnungen verteilen</h1>
+{% if row %}
+<div class="card"><b>Zahlungseingang vom Konto:</b> {{ row.date|de }} · <b>{{ row.amount_cents|eur }}</b> · {{ row.payer }}
+  <div class="small muted">{{ row.reference }}</div>
+  {% if pending %}<div class="small muted" style="margin-top:6px">Danach folgen noch {{ pending|length }} weitere Zahlung(en), die verteilt werden müssen.</div>{% endif %}</div>
+{% else %}
+<p class="muted">Eine Überweisung hat mehrere Rechnungen auf einmal beglichen. Betrag eintragen, die Rechnungen ankreuzen – die Beträge werden
+  von der ältesten an verteilt und lassen sich ändern. Weniger gezahlt (nach Absprache) oder mehr (Trinkgeld) ist möglich.</p>
+{% endif %}
+<form method="post" id="split" class="card">
+  {{ csrf_field() }}
+  {% if row %}<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="zeile" value="{{ zeile }}">
+  {% if pending %}<input type="hidden" name="weitere" value="{{ pending|join(',') }}">{% endif %}{% endif %}
+  <div class="row">
+    <div style="flex:0 1 170px"><label>Zahlungsdatum</label><input type="date" name="date" value="{{ f.get('date') or (row.date if row else default_date) }}"></div>
+    <div style="flex:0 1 170px"><label>Gesamtbetrag (€)</label>
+      <input type="text" name="total" inputmode="decimal" value="{{ ('%d,%02d'|format(row.amount_cents // 100, row.amount_cents % 100)) if row else f.get('total', '') }}" {{ 'readonly' if row }} placeholder="{{ '' if row else 'folgt aus den Rechnungen' }}"></div>
+    <div class="wide"><label>Notiz (z. B. „nach Absprache 5 € weniger“)</label><input type="text" name="note" value="{{ f.get('note', '') }}"></div>
+  </div>
+  <label for="filter">Rechnungen</label>
+  <input type="search" id="filter" placeholder="Rechnungen filtern: Nummer, Name oder Patient …" autocomplete="off" style="max-width:420px;margin-bottom:8px">
+  <table class="pick">
+    <tr><th></th><th>Nr.</th><th>Datum</th><th>Empfänger</th><th>Patient</th><th class="r">Offen</th><th class="num-in">Betrag (€)</th><th>Rest erlassen</th></tr>
+    {% for d in invoices %}
+    <tr data-num="{{ d.number }}" data-open="{{ d.outstanding }}" data-sent="{{ 1 if d.sent_at else 0 }}" data-search="{{ d.search }}" class="{{ 'off' if d.id not in checked }}">
+      <td class="chk"><input type="checkbox" name="use_{{ d.id }}" {{ 'checked' if d.id in checked }} aria-label="Rechnung {{ d.number }} auswählen"></td>
+      <td><a href="{{ url_for('invoice', iid=d.id) }}" target="_blank">{{ d.number }}</a></td><td>{{ d.invoice_date|de }}</td><td>{{ d.recipient }}</td>
+      <td>{% for name in d.patients %}{% if name %}{{ name }}{% else %}<span class="muted">selbst</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td class="r">{{ d.outstanding|eur }}{% if d.state == 'abgeschrieben' %}<span class="hint">ausgebucht</span>{% elif not d.sent_at %}<span class="hint">noch nicht versendet</span>{% endif %}</td>
+      <td class="num-in"><input type="text" name="amt_{{ d.id }}" inputmode="decimal" value="{{ entered.get(d.id, '') }}" {{ 'data-manual=1' if d.id in entered and entered[d.id] }} {{ '' if d.id in checked else 'disabled' }}><span class="hint"></span></td>
+      <td class="rest">{% if d.sent_at and d.state != 'abgeschrieben' %}<label style="display:inline;margin:0"><input type="checkbox" name="rest_{{ d.id }}" {{ 'checked' if f.get('rest_' ~ d.id) }} disabled> Rest erlassen</label>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% if not invoices %}<tr><td colspan="8" class="muted">Es gibt keine offene Rechnung, auf die gebucht werden könnte.</td></tr>{% endif %}
+  </table>
+  <div class="split-sum" id="sum" aria-live="polite"></div>
+  <button type="submit" class="big" id="go" disabled>Verteilt buchen</button>
+  <a class="btn secondary" href="{{ url_for('payments') }}">Abbrechen</a>
+  {% if row %}<span class="muted small"> Abbrechen lässt diese Zahlung beim nächsten CSV-Import wieder erscheinen.</span>{% endif %}
+</form>
+<script src="{{ url_for('static', filename='split.js') }}"></script>
+{% endblock %}

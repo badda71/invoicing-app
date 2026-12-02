@@ -18,6 +18,7 @@
   <a class="btn secondary" href="{{ url_for('payments') }}">Abbrechen</a>
   {% if not invoices %}<p class="muted">Es gibt keine offene Rechnung, auf die gebucht werden könnte.</p>{% endif %}
 </form>
+<p class="muted">Eine Überweisung für <b>mehrere Rechnungen</b> auf einmal? → <a href="{{ url_for('payment_split') }}">Zahlung auf mehrere Rechnungen verteilen</a></p>
 <script>
   // the open amount of the chosen invoice is filled in, unless something else was typed
   (function () {

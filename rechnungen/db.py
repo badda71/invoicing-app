@@ -100,7 +100,8 @@ CREATE TABLE IF NOT EXISTS payments (
   reference    TEXT NOT NULL DEFAULT '',
   bank_hash    TEXT UNIQUE,                      -- prevents importing the same bank row twice
   note         TEXT NOT NULL DEFAULT '',
-  created_at   TEXT NOT NULL
+  created_at   TEXT NOT NULL,
+  group_id     INTEGER                           -- one transfer that settles several invoices: all its parts share this id
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -190,6 +191,11 @@ def _drop_old_visit_layout(conn: sqlite3.Connection) -> None:
 def init_db(conn: sqlite3.Connection, data_dir=None) -> None:
     _drop_old_visit_layout(conn)
     conn.executescript(SCHEMA)
+    if "group_id" not in {r["name"] for r in conn.execute("PRAGMA table_info(payments)")}:
+        with conn:                                      # database from before split payments existed
+            conn.execute("ALTER TABLE payments ADD COLUMN group_id INTEGER")
+    with conn:
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_payments_group ON payments(group_id)")
     local = _local_settings(data_dir)
     start = {**DEFAULT_SETTINGS, **{k: str(v) for k, v in (local.get("einstellungen") or {}).items() if k in DEFAULT_SETTINGS}}
     with conn:

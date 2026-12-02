@@ -73,6 +73,14 @@ invoice number, or open the list with the arrow, and pick an entry. Choosing a *
 fills in the customer of that patient's latest visit (a customer that was already chosen is never overwritten). For a payment,
 the open amount of the chosen invoice is filled in.
 
+**One transfer for several invoices (Sammelzahlung):** *Zahlungen → Sammelzahlung verteilen* (or the link on *Neue Zahlung*): enter the total,
+tick the invoices - the amount is spread from the oldest invoice on and can be changed by hand. Paying less (agreed by phone; the rest
+stays open or can be waived with *Rest erlassen*) or more (tip) works too. The button only works when the amounts add up to the total.
+In the CSV import, a transfer that names several invoice numbers (or equals the sum of what one customer still owes) is preselected as
+*auf mehrere Rechnungen verteilen*; after booking, a second page lets you confirm the amounts per invoice. Technically each part is a
+normal payment on its invoice, tied together by `payments.group_id`; deleting one part removes the whole transfer, date and note
+are shared, the amount of a part can be changed on its own.
+
 **Long lists:** *Besuche*, *Rechnungen* and *Zahlungen* show 50 rows and load the next ones while scrolling down (or with *Weitere anzeigen*);
 search and the filters (*Alle anzeigen*, the invoice tabs) work across the whole list.
 
@@ -129,7 +137,7 @@ rechnungen/billing.py    all business rules (no Flask in here)     rechnungen/ma
 rechnungen/pdf.py        invoice layout (reportlab)                rechnungen/import_excel.py  one-time import
 rechnungen/web.py        routes (German UI)                        rechnungen/templates/  Jinja pages
 ```
-Tests: `pip install -r requirements-dev.txt && pytest` (128 tests: numbering, state machine, atomic invoice creation,
+Tests: `pip install -r requirements-dev.txt && pytest` (152 tests: numbering, state machine, atomic invoice creation,
 PDF text, mail drafts, bank CSV variants + matching, Excel import, the full web flow, CSRF/host checks).
 
 Design notes

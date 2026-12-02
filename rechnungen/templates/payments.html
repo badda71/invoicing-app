@@ -3,6 +3,7 @@
 {% block content %}
 <div class="pagehead"><h1>Zahlungen</h1><span class="grow"></span>
   <form method="get" class="bar" data-live><input type="search" name="q" value="{{ q }}" placeholder="Suchen …" style="width:200px" autocomplete="off"></form>
+  <a class="btn secondary" href="{{ url_for('payment_split') }}">Sammelzahlung verteilen</a>
   <a class="btn big" href="{{ url_for('payment_new') }}">+ Neue Zahlung</a></div>
 <p class="muted">Eingegangene Zahlungen. Viele Zahlungen auf einmal buchen Sie über den <a href="{{ url_for('bank_import') }}">CSV-Import</a> des Kontoauszugs.</p>
 <table id="rows" data-live-region="table">

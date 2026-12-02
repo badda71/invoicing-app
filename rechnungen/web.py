@@ -350,7 +350,9 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
             abort(404)
         return render_template(
             "invoice.html", inv=row, lines=billing.get_lines(conn, iid),
-            payments=conn.execute("SELECT * FROM payments WHERE invoice_id=? ORDER BY pay_date, id", (iid,)).fetchall(),
+            payments=conn.execute("""SELECT p.*, (SELECT SUM(g.amount_cents) FROM payments g WHERE g.group_id = p.group_id) AS group_total,
+                         (SELECT COUNT(*) FROM payments g WHERE g.group_id = p.group_id) AS group_n
+                                     FROM payments p WHERE p.invoice_id=? ORDER BY p.pay_date, p.id""", (iid,)).fetchall(),
             events=conn.execute("SELECT * FROM events WHERE invoice_id=? ORDER BY id DESC", (iid,)).fetchall())
 
     @app.get("/rechnungen/<int:iid>/pdf")
@@ -477,7 +479,9 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
     def payments():
         cond, words = search_sql("i.number || ' ' || i.recipient_first || ' ' || i.recipient_last || ' ' || p.payer || ' ' || "
                                  "p.reference || ' ' || p.note", request.args.get("q", ""))
-        sql = f"""SELECT p.*, i.number, i.id AS inv_id, i.recipient_last, i.recipient_first
+        sql = f"""SELECT p.*, i.number, i.id AS inv_id, i.recipient_last, i.recipient_first,
+                         (SELECT SUM(g.amount_cents) FROM payments g WHERE g.group_id = p.group_id) AS group_total,
+                         (SELECT COUNT(*) FROM payments g WHERE g.group_id = p.group_id) AS group_n
                   FROM payments p JOIN invoices i ON i.id = p.invoice_id
                   WHERE 1 = 1{cond}
                   ORDER BY p.pay_date DESC, p.id DESC"""
@@ -502,6 +506,73 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
         return render_template("payment_new.html", f=f, invoices=open_, default_date=today(),
                                selected=f.get("invoice") or request.args.get("rechnung", ""))
 
+    @app.route("/zahlungen/sammel", methods=["GET", "POST"])
+    def payment_split():
+        """One transfer for several invoices: pick the invoices and say how much goes to each (also for a CSV bank row)."""
+        conn = db()
+        f = request.form if request.method == "POST" else request.args
+        token = f.get("token", "")
+        row = None
+        if token:
+            if not re.fullmatch(r"[0-9a-f]{16}", token):
+                abort(400)
+            tmp = app.config["DATA_DIR"] / "tmp" / f"bank-{token}.csv"
+            try:
+                row = bank.parse_bank_csv(tmp.read_bytes())[f.get("zeile", type=int)]
+            except (OSError, IndexError, TypeError, bank.BankCsvError):
+                flash("Die Importdaten sind abgelaufen - bitte die CSV-Datei erneut hochladen.", "error")
+                return redirect(url_for("bank_import"))
+        pending = [int(x) for x in (f.get("weitere") or "").split(",") if x.strip().isdigit()]
+
+        def after_booking():
+            """Next bank row that waits for its distribution, else back to the list."""
+            if pending:
+                return redirect(url_for("payment_split", token=token, zeile=pending[0],
+                                        weitere=",".join(str(x) for x in pending[1:]) or None))
+            if token:
+                (app.config["DATA_DIR"] / "tmp" / f"bank-{token}.csv").unlink(missing_ok=True)
+            return redirect(url_for("payments"))
+
+        if row and conn.execute("SELECT 1 FROM payments WHERE bank_hash=?", (row["hash"],)).fetchone():
+            flash("Dieser Zahlungseingang ist schon gebucht.", "info")
+            return after_booking()
+        entered = {}                                    # what was typed, so an error does not lose it
+        if request.method == "POST":
+            try:
+                parts, rest = [], []
+                for key in request.form:
+                    if key.startswith("use_"):
+                        iid = int(key[4:])
+                        entered[iid] = request.form.get(f"amt_{iid}", "")
+                        parts.append((iid, parse_eur(entered[iid]) if entered[iid].strip() else 0))
+                        if request.form.get(f"rest_{iid}"):
+                            rest.append(iid)
+                total = row["amount_cents"] if row else money("total")
+                billing.add_split_payment(conn, parts, total, request.form.get("date") or today(),
+                                          "bank" if row else "manual", row["payer"] if row else "", row["reference"] if row else "",
+                                          row["hash"] if row else None, request.form.get("note", ""), write_off_rest=rest)
+                flash(f"Zahlung über {eur(total)} auf {len(parts)} Rechnung(en) verteilt.", "ok")
+                return after_booking()
+            except sqlite3.IntegrityError:
+                flash("Dieser Zahlungseingang ist schon gebucht.", "info")
+                return after_booking()
+            except (BillingError, ValueError) as e:
+                flash(str(e), "error")
+        open_ = [d for d in billing.invoice_overview(conn, today()) if d["state"] in ("zu_versenden", "offen", "ueberfaellig", "abgeschrieben")]
+        suggested = []
+        if request.method == "GET":
+            suggested = [int(x) for x in (f.get("rechnungen") or "").split(",") if x.strip().isdigit()]
+            if row and not suggested:
+                items, _ = _bank_items([row])
+                suggested = items[0].get("split_ids") or []
+        checked = set(entered) if entered else set(suggested)
+        for d in open_:
+            d["search"] = norm(" ".join([d["number"], d["recipient"], *d["patients"]]))
+        open_.sort(key=lambda d: (d["id"] not in checked, d["number"]))                    # the chosen ones first, then oldest first
+        return render_template("payment_split.html", invoices=open_, row=row, token=token, pending=pending, checked=checked,
+                               entered=entered, f=request.form if request.method == "POST" else {}, default_date=today(),
+                               zeile=f.get("zeile", ""))
+
     @app.route("/zahlungen/<int:pid>", methods=["GET", "POST"])
     def payment_edit(pid):
         conn = db()
@@ -516,9 +587,10 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
                 return redirect(url_for("payments"))
             except (BillingError, ValueError) as e:
                 flash(str(e), "error")
-        return render_template("payment_edit.html", p=p)
+        return render_template("payment_edit.html", p=p, group=billing.group_parts(conn, p["group_id"]))
 
-    def _review(token: str, rows: list):
+    def _bank_items(rows: list):
+        """(items, open invoices): every bank row classified, with a suggested invoice or set of invoices."""
         conn = db()
         known = {r["bank_hash"] for r in conn.execute("SELECT bank_hash FROM payments WHERE bank_hash IS NOT NULL")}
         open_inv = billing.open_invoices(conn, today())
@@ -530,6 +602,10 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
         items = bank.suggest_matches(rows, open_inv, known, names)
         for n, it in enumerate(items):
             it["idx"] = n          # position in the file: the form field 'sel_<idx>' refers to it
+        return items, open_inv
+
+    def _review(token: str, rows: list):
+        items, open_inv = _bank_items(rows)
         return render_template(
             "bank_review.html", token=token, items=items, open_invoices=open_inv,
             n_dup=sum(1 for i in items if i["kind"] == "duplicate"),
@@ -567,6 +643,7 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
             return redirect(url_for("bank_import"))
         rows = bank.parse_bank_csv(tmp.read_bytes())
         booked = ignored = 0
+        split_rows = []
         for i, r in enumerate(rows):
             sel = request.form.get(f"sel_{i}", "")
             if not sel:
@@ -576,6 +653,8 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
                     billing.add_payment(conn, None, r["date"], r["amount_cents"], "bank", r["payer"], r["reference"],
                                         r["hash"], note="ignoriert")
                     ignored += 1
+                elif sel == "split":                    # one transfer for several invoices: distributed on the next page
+                    split_rows.append(i)
                 else:
                     billing.add_payment(conn, int(sel), r["date"], r["amount_cents"], "bank", r["payer"],
                                         r["reference"], r["hash"])
@@ -584,8 +663,12 @@ def create_app(data_dir=None, today_fn=None) -> Flask:
                 continue          # same bank row already imported
             except (BillingError, ValueError) as e:
                 flash(f"Zeile {i + 1}: {e}", "error")
+        if booked or ignored or not split_rows:
+            flash(f"{booked} Zahlung(en) gebucht, {ignored} Zeile(n) ignoriert.", "ok")
+        if split_rows:                                  # the file stays until the last of these rows is distributed
+            return redirect(url_for("payment_split", token=token, zeile=split_rows[0],
+                                    weitere=",".join(str(x) for x in split_rows[1:]) or None))
         tmp.unlink(missing_ok=True)
-        flash(f"{booked} Zahlung(en) gebucht, {ignored} Zeile(n) ignoriert.", "ok")
         return redirect(url_for("payments"))
 
     # ------------------------------------------------------------------ settings & backup

@@ -422,6 +422,71 @@ def add_payment(conn, invoice_id, pay_date: str, amount_cents: int, source: str 
     return cur.lastrowid
 
 
+def add_split_payment(conn, parts: list, total_cents: int, pay_date: str, source: str = "manual", payer: str = "",
+                      reference: str = "", bank_hash: str = None, note: str = "", write_off_rest=()) -> list:
+    """One transfer that settles several invoices. parts = [(invoice_id, cents), ...] must add up to total_cents exactly.
+    A part may be smaller than the open amount (agreed reduction: the rest stays open, or is written off if the invoice
+    is in write_off_rest) or larger (tip: the invoice counts as paid). Everything is stored in one step or not at all:
+    one payment per invoice, tied together by group_id (= id of the first part). Returns the payment ids."""
+    parts = [(int(i), int(c)) for i, c in parts]
+    if not parts:
+        raise BillingError("Bitte mindestens eine Rechnung auswählen.")
+    if len({i for i, _ in parts}) != len(parts):
+        raise BillingError("Eine Rechnung kommt mehrfach vor.")
+    if any(c <= 0 for _, c in parts):
+        raise BillingError("Jeder Betrag muss größer als 0 sein.")
+    if sum(c for _, c in parts) != total_cents:
+        diff = total_cents - sum(c for _, c in parts)
+        raise BillingError(f"Die Beträge ergeben zusammen {eur(sum(c for _, c in parts))}, die Zahlung beträgt aber {eur(total_cents)} "
+                           f"({'noch ' + eur(diff) + ' zu verteilen' if diff > 0 else eur(-diff) + ' zu viel'}).")
+    for iid, _ in parts:
+        inv = get_invoice(conn, iid)
+        if not inv:
+            raise BillingError("Rechnung nicht gefunden.")
+        if inv["cancelled_at"]:
+            raise BillingError(f"Auf die stornierte Rechnung {inv['number']} kann nicht gebucht werden.")
+    if len(parts) == 1:                                  # nothing to split: an ordinary payment
+        (iid, cents), = parts
+        pid = add_payment(conn, iid, pay_date, cents, source, payer, reference, bank_hash, note)
+        if iid in set(write_off_rest):
+            _write_off_if_possible(conn, iid)
+        return [pid]
+    iso = parse_date(pay_date)
+    ids = []
+    with conn:
+        for n, (iid, cents) in enumerate(parts, 1):
+            h = None if not bank_hash else (bank_hash if n == 1 else f"{bank_hash}#{n}")
+            cur = conn.execute("""INSERT INTO payments(invoice_id, pay_date, amount_cents, source, payer, reference,
+                                  bank_hash, note, created_at, group_id) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                               (iid, iso, cents, source, payer, reference, h, (note or "").strip(), now_iso(),
+                                ids[0] if ids else None))
+            ids.append(cur.lastrowid)
+            if n == 1:
+                conn.execute("UPDATE payments SET group_id=id WHERE id=?", (ids[0],))
+        for (iid, cents) in parts:
+            refresh_paid(conn, iid)
+            log(conn, iid, "payment", f"{cents / 100:.2f} EUR ({source}) - Teil einer Sammelzahlung über {total_cents / 100:.2f} EUR")
+    for iid in write_off_rest:
+        _write_off_if_possible(conn, int(iid))
+    return ids
+
+
+def _write_off_if_possible(conn, invoice_id) -> None:
+    """The rest of a part-paid invoice is waived (agreed by phone): only for sent invoices that are still unpaid."""
+    inv = get_invoice(conn, invoice_id)
+    if inv and inv["sent_at"] and not inv["paid_at"] and not inv["cancelled_at"] and not inv["written_off_at"]:
+        write_off(conn, invoice_id, "Rest nach Absprache erlassen")
+
+
+def group_parts(conn, group_id) -> list:
+    """The payments of one split transfer: [(payment id, invoice id, invoice number, cents)]; [] without a group."""
+    if not group_id:
+        return []
+    return [(r["id"], r["invoice_id"], r["number"], r["amount_cents"]) for r in conn.execute(
+        """SELECT p.id, p.invoice_id, p.amount_cents, i.number FROM payments p JOIN invoices i ON i.id = p.invoice_id
+           WHERE p.group_id=? ORDER BY i.number""", (group_id,))]
+
+
 def update_payment(conn, payment_id, pay_date: str, amount_cents: int, note: str = "") -> None:
     p = conn.execute("SELECT * FROM payments WHERE id=?", (payment_id,)).fetchone()
     if not p or p["invoice_id"] is None:
@@ -435,7 +500,10 @@ def update_payment(conn, payment_id, pay_date: str, amount_cents: int, note: str
     with conn:
         conn.execute("UPDATE payments SET pay_date=?, amount_cents=?, note=? WHERE id=?",
                      (iso, amount_cents, (note or "").strip(), payment_id))
-        refresh_paid(conn, p["invoice_id"])
+        if p["group_id"]:                               # one transfer: date and note are the same for all its parts
+            conn.execute("UPDATE payments SET pay_date=?, note=? WHERE group_id=?", (iso, (note or "").strip(), p["group_id"]))
+        for (_, inv_id, _, _) in (group_parts(conn, p["group_id"]) or [(0, p["invoice_id"], 0, 0)]):
+            refresh_paid(conn, inv_id)
         log(conn, p["invoice_id"], "payment_changed", f"{p['amount_cents'] / 100:.2f} EUR -> {amount_cents / 100:.2f} EUR")
 
 
@@ -443,11 +511,13 @@ def delete_payment(conn, payment_id) -> None:
     p = conn.execute("SELECT * FROM payments WHERE id=?", (payment_id,)).fetchone()
     if not p:
         return
-    with conn:
-        conn.execute("DELETE FROM payments WHERE id=?", (payment_id,))
-        if p["invoice_id"]:
-            refresh_paid(conn, p["invoice_id"])
-            log(conn, p["invoice_id"], "payment_removed", f"{p['amount_cents'] / 100:.2f} EUR")
+    parts = group_parts(conn, p["group_id"]) or [(p["id"], p["invoice_id"], "", p["amount_cents"])]
+    with conn:                                          # a split transfer is removed as a whole, never half
+        conn.execute("DELETE FROM payments WHERE id IN (%s)" % ",".join("?" * len(parts)), [x[0] for x in parts])
+        for (_, inv_id, _, cents) in parts:
+            if inv_id:
+                refresh_paid(conn, inv_id)
+                log(conn, inv_id, "payment_removed", f"{cents / 100:.2f} EUR" + (" (Sammelzahlung)" if len(parts) > 1 else ""))
 
 
 # --------------------------------------------------------------------------- unpaid invoices

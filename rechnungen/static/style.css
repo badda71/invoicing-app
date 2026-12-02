@@ -34,7 +34,7 @@ button.secondary:hover, .btn.secondary:hover { background:#eef1f4; }
 button.danger { background:var(--red); } button.small, .btn.small { padding:4px 10px; font-size:.88em; }
 form.inline { display:inline; }
 .flash { padding:10px 14px; border-radius:8px; margin-bottom:12px; border:1px solid; }
-.flash.ok { background:#ecfdf3; border-color:#abefc6; color:#05603a; } .flash.error { background:#fef3f2; border-color:#fecdca; color:#912018; }
+.flash.ok { background:#ecfdf3; border-color:#abefc6; color:#05603a; } .flash.info { background:#eff8ff; border-color:#b2ddff; color:#175cd3; } .flash.error { background:#fef3f2; border-color:#fecdca; color:#912018; }
 .chip { display:inline-block; padding:1px 9px; border-radius:11px; font-size:.82em; font-weight:600; border:1px solid; white-space:nowrap; }
 .chip.red { color:var(--red); border-color:#fecdca; background:#fef3f2; } .chip.amber { color:var(--amber); border-color:#fedf89; background:#fffaeb; }
 .chip.green { color:var(--green); border-color:#abefc6; background:#ecfdf3; } .chip.blue { color:var(--blue); border-color:#b2ddff; background:#eff8ff; }
@@ -82,3 +82,8 @@ body.searching table[data-live-region] { opacity:.55; transition:opacity .15s; }
 .more { text-align:center; padding:14px 0 4px; } .more[hidden] { display:none; }
 input[list] { padding-right:34px; background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='%236b7787' stroke-width='1.7'/></svg>") no-repeat right 12px center; }
 input[list]::-webkit-calendar-picker-indicator { opacity:0; width:30px; cursor:pointer; }       /* our arrow shows always, the native one only clicks */
+
+/* Sammelzahlung verteilen */
+.split-sum { font-weight:600; margin:10px 0; } .split-sum.ok { color:#05603a; } .split-sum.bad { color:#b42318; }
+td.num-in { width:130px; } td.num-in input { text-align:right; } .hint { font-size:.85em; color:var(--muted); display:block; }
+table.pick tr.off td { color:var(--muted); } table.pick td.chk { width:34px; } table.pick td.rest label:has(input:disabled) { visibility:hidden; }

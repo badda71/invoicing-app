@@ -113,7 +113,8 @@ def suggest_matches(rows: list, open_invoices: list, known_hashes: set, customer
 
     open_invoices: dicts with id, number, outstanding, recipient_last, customer_id.
     customer_names: customer_id -> list of last names (customer + patients) used for name hints.
-    Returns dicts: row, kind ('credit'|'debit'|'duplicate'), invoice_id, confidence, note.
+    Returns dicts: row, kind ('credit'|'debit'|'duplicate'), invoice_id, confidence, note,
+    and split_ids (several invoices that this one transfer probably settles) when it looks like a collective payment.
     confidence: 'sicher' (number and amount fit), 'wahrscheinlich' (amount + name fit),
                 'pruefen' (a hint, but not certain), None.
     """
@@ -121,7 +122,7 @@ def suggest_matches(rows: list, open_invoices: list, known_hashes: set, customer
     customer_names = customer_names or {}
     out = []
     for r in rows:
-        item = {"row": r, "kind": "credit", "invoice_id": None, "confidence": None, "note": ""}
+        item = {"row": r, "kind": "credit", "invoice_id": None, "split_ids": None, "confidence": None, "note": ""}
         out.append(item)
         if r["hash"] in known_hashes:
             item["kind"] = "duplicate"
@@ -130,7 +131,20 @@ def suggest_matches(rows: list, open_invoices: list, known_hashes: set, customer
             item["kind"] = "debit"
             continue
         ref_numbers = _numbers_in(r["reference"])
-        hit = next((by_number[n] for n in ref_numbers if n in by_number), None)
+        hits = [by_number[n] for n in dict.fromkeys(ref_numbers) if n in by_number]          # distinct open invoices named in the text
+        hit = hits[0] if hits else None
+        if len(hits) >= 2:                                   # one transfer for several invoices
+            item["split_ids"] = [h["id"] for h in hits]
+            open_sum = sum(h["outstanding"] for h in hits)
+            names = ", ".join(h["number"] for h in hits)
+            if open_sum == r["amount_cents"]:
+                item["confidence"] = "sicher"
+                item["note"] = f"{len(hits)} Rechnungsnummern im Verwendungszweck ({names}), Summe passt"
+            else:
+                item["confidence"] = "pruefen"
+                item["note"] = (f"{len(hits)} Rechnungsnummern gefunden ({names}), offen zusammen {open_sum / 100:.2f} € - "
+                                f"überwiesen {r['amount_cents'] / 100:.2f} € (Teilzahlung oder Trinkgeld?)")
+            continue
         if hit:
             item["invoice_id"] = hit["id"]
             if hit["outstanding"] == r["amount_cents"]:
@@ -147,9 +161,19 @@ def suggest_matches(rows: list, open_invoices: list, known_hashes: set, customer
         payer = norm(r["payer"])
         by_name = [i for i in same_amount
                    if any(norm(n) and norm(n) in payer for n in customer_names.get(i["customer_id"], [i["recipient_last"]]))]
+        by_customer = {}
+        for i in open_invoices:
+            by_customer.setdefault(i["customer_id"], []).append(i)
+        all_of_one = [grp for cid, grp in by_customer.items()                     # the sum of everything one customer still owes
+                      if len(grp) >= 2 and sum(x["outstanding"] for x in grp) == r["amount_cents"]
+                      and any(norm(n) and norm(n) in payer for n in customer_names.get(cid, [grp[0]["recipient_last"]]))]
         if len(by_name) == 1:
             item["invoice_id"], item["confidence"] = by_name[0]["id"], "wahrscheinlich"
             item["note"] = f"Betrag und Name passen zu Rechnung {by_name[0]['number']}"
+        elif not by_name and len(all_of_one) == 1:
+            grp = all_of_one[0]
+            item["split_ids"], item["confidence"] = [x["id"] for x in grp], "wahrscheinlich"
+            item["note"] = f"Name passt, und der Betrag ist die Summe der {len(grp)} offenen Rechnungen ({', '.join(x['number'] for x in grp)})"
         elif len(same_amount) == 1 and not by_name:
             item["invoice_id"], item["confidence"] = same_amount[0]["id"], "pruefen"
             item["note"] = f"Nur der Betrag passt zu Rechnung {same_amount[0]['number']}"
